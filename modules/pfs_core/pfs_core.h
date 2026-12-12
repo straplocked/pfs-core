@@ -14,7 +14,7 @@
   description:        Shared fonts, UI helpers, analyzer and lock-free utilities for the Advanced plugins
   license:            GPL-3.0-or-later
   minimumCppStandard: 20
-  dependencies:       juce_core juce_graphics juce_gui_basics juce_audio_processors
+  dependencies:       juce_core juce_graphics juce_gui_basics juce_audio_processors juce_dsp
 
  END_JUCE_MODULE_DECLARATION
 *******************************************************************************/
@@ -26,6 +26,7 @@
 #include <juce_graphics/juce_graphics.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_dsp/juce_dsp.h>
 
 #include "utils/TripleBuffer.h"
 #include "ui/ValueText.h"
@@ -38,3 +39,4 @@
 #include "dsp/FilterTypes.h"
 #include "dsp/SVFFilter.h"
 #include "dsp/MidSideProcessor.h"
+#include "dsp/Oversampler.h"
