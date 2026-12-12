@@ -7,3 +7,4 @@
 
 #include "ui/Fonts.cpp"
 #include "help/HelpOverlay.cpp"
+#include "dsp/SVFFilter.cpp"

@@ -35,3 +35,6 @@
 #include "presets/PresetMetadata.h"
 #include "presets/PresetBrowserPanel.h"
 #include "midi/MIDILearnManager.h"
+#include "dsp/FilterTypes.h"
+#include "dsp/SVFFilter.h"
+#include "dsp/MidSideProcessor.h"

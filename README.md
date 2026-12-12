@@ -14,9 +14,10 @@ One copy of the code every plugin used to duplicate.
 | `modules/pfs_core/help/HelpOverlay` | Hover help overlay; each plugin passes its help text lookup and colours |
 | `modules/pfs_core/presets/` | Preset favourites store and the preset browser panel (templated on the plugin's PresetManager) |
 | `modules/pfs_core/midi/MIDILearnManager.h` | Lock-free MIDI CC learn (no locks or allocation on the audio thread) |
+| `modules/pfs_core/dsp/` | Cytomic TPT state variable filter (`pfs::SVFFilter`, `pfs::FilterType`) and Mid/Side helpers |
 | `fonts/` | Embedded font files and their OFL licences |
 
-More (shared DSP) moves in step by step.
+More shared DSP (oversampler, loudness meter) moves in step by step.
 DSP only moves after a null test shows the sound does not change.
 
 ## Use from a plugin
