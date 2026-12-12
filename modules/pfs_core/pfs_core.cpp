@@ -6,3 +6,4 @@
 #include "pfs_core.h"
 
 #include "ui/Fonts.cpp"
+#include "help/HelpOverlay.cpp"

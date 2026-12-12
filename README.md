@@ -11,9 +11,12 @@ One copy of the code every plugin used to duplicate.
 | `modules/pfs_core/ui/ValueText.h` | Value formatting without "-0.0" (safe under `-ffast-math`) |
 | `modules/pfs_core/utils/TripleBuffer.h` | Lock-free audio thread to UI thread transfer |
 | `modules/pfs_core/analyzer/SpectrumVisualiser.h` | Spectrum display: trails, peak hold, hold-to-capture labels |
+| `modules/pfs_core/help/HelpOverlay` | Hover help overlay; each plugin passes its help text lookup and colours |
+| `modules/pfs_core/presets/` | Preset favourites store and the preset browser panel (templated on the plugin's PresetManager) |
+| `modules/pfs_core/midi/MIDILearnManager.h` | Lock-free MIDI CC learn (no locks or allocation on the audio thread) |
 | `fonts/` | Embedded font files and their OFL licences |
 
-More (presets, help overlay, MIDI learn, shared DSP) moves in step by step.
+More (shared DSP) moves in step by step.
 DSP only moves after a null test shows the sound does not change.
 
 ## Use from a plugin
