@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <memory>
+#include <vector>
 
 namespace pfs
 {
@@ -19,8 +20,12 @@ namespace pfs
  *
  * Every factor's filters are built in prepare(), so switching factor at run
  * time never allocates. Uses JUCE half-band equiripple FIR stages at maximum
- * quality with integer latency, so plugin delay compensation and dry-path
- * alignment are exact.
+ * quality. The latency is rounded *up* to a whole host sample by delaying the
+ * oversampled signal by a whole number of fast-rate samples right after the
+ * up-filter (so every Oversampler at the same factor, e.g. a sidechain one,
+ * stays aligned), so plugin delay compensation and dry-path alignment are exact
+ * at every frequency. (JUCE's own "integer latency" option uses a fractional
+ * delay filter instead, which shifts the top octave in time at 4x and up.)
  *
  * Factor index: 0 = 1x, 1 = 2x, 2 = 4x, 3 = 8x, 4 = 16x, 5 = 32x.
  */
@@ -43,9 +48,19 @@ public:
             auto os = std::make_unique<juce::dsp::Oversampling<float>> (
                 (size_t) std::max (1, numChannels), (size_t) idx,
                 juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple,
-                true,    // maximum quality
-                true);   // integer latency (exact PDC / dry alignment)
+                true,     // maximum quality
+                false);   // exact latency handled below, not by a fractional delay
             os->initProcessing ((size_t) std::max (1, maxBlockSize));
+
+            const double rawLatency = os->getLatencyInSamples();
+            const int whole = (int) std::ceil (rawLatency - 1.0e-6);
+            const int fastDelay = (int) std::lround ((whole - rawLatency) * (double) (1 << idx));
+            auto& d = alignDelays[(size_t) idx];
+            d.latency = whole;
+            d.length = fastDelay;
+            d.lines.assign ((size_t) std::max (1, numChannels), std::vector<float> ((size_t) std::max (1, fastDelay), 0.0f));
+            d.pos = 0;
+
             stages[(size_t) idx] = std::move (os);
         }
 
@@ -60,6 +75,9 @@ public:
         for (auto& os : stages)
             if (os != nullptr)
                 os->reset();
+
+        for (auto& d : alignDelays)
+            d.clear();
     }
 
     /** Real-time safe. Resets the newly selected stage so it starts from silence. */
@@ -74,14 +92,20 @@ public:
         active = idx == 0 ? nullptr : stages[(size_t) idx].get();
 
         if (active != nullptr)
+        {
             active->reset();
+            alignDelays[(size_t) idx].clear();
+        }
     }
 
     juce::dsp::AudioBlock<float> upsample (const juce::dsp::AudioBlock<float>& block)
     {
         if (active == nullptr)
             return block;
-        return active->processSamplesUp (block);
+
+        auto up = active->processSamplesUp (block);
+        alignDelays[(size_t) factorIndex].process (up);
+        return up;
     }
 
     juce::dsp::AudioBlock<float> upsample (juce::AudioBuffer<float>& buffer)
@@ -103,15 +127,14 @@ public:
 
     int getLatencySamples() const
     {
-        return active == nullptr ? 0 : (int) std::lround (active->getLatencyInSamples());
+        return active == nullptr ? 0 : alignDelays[(size_t) factorIndex].latency;
     }
 
     int getMaxLatencySamples() const
     {
         int m = 0;
-        for (auto& os : stages)
-            if (os != nullptr)
-                m = std::max (m, (int) std::lround (os->getLatencyInSamples()));
+        for (auto& d : alignDelays)
+            m = std::max (m, d.latency);
         return m;
     }
 
@@ -120,6 +143,52 @@ public:
     int getFactorIndex() const { return factorIndex; }
 
 private:
+    /** Whole-sample delay at the fast rate that tops the filter latency up to
+     *  a whole number of host samples. Preallocated; real-time safe. */
+    struct AlignDelay
+    {
+        std::vector<std::vector<float>> lines;
+        int length = 0;
+        int pos = 0;
+        int latency = 0;
+
+        void clear()
+        {
+            for (auto& l : lines)
+                std::fill (l.begin(), l.end(), 0.0f);
+            pos = 0;
+        }
+
+        void process (juce::dsp::AudioBlock<float>& block)
+        {
+            if (length <= 0)
+                return;
+
+            const int numCh = std::min ((int) block.getNumChannels(), (int) lines.size());
+            const int n = (int) block.getNumSamples();
+            int p = pos;
+
+            for (int ch = 0; ch < numCh; ++ch)
+            {
+                auto* x = block.getChannelPointer ((size_t) ch);
+                auto* line = lines[(size_t) ch].data();
+                p = pos;
+
+                for (int i = 0; i < n; ++i)
+                {
+                    const float out = line[p];
+                    line[p] = x[i];
+                    x[i] = out;
+                    if (++p == length)
+                        p = 0;
+                }
+            }
+
+            pos = p;
+        }
+    };
+
+    std::array<AlignDelay, kMaxFactorIndex + 1> alignDelays;
     std::array<std::unique_ptr<juce::dsp::Oversampling<float>>, kMaxFactorIndex + 1> stages;
     juce::dsp::Oversampling<float>* active = nullptr;
     int factor = 1;
