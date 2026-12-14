@@ -6,5 +6,6 @@
 #include "pfs_core.h"
 
 #include "ui/Fonts.cpp"
+#include "ui/GpuRendering.cpp"
 #include "help/HelpOverlay.cpp"
 #include "dsp/SVFFilter.cpp"
