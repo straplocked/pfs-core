@@ -228,11 +228,16 @@ public:
 
         if (style.trails && ! frozen)
         {
+            // Trails are faint 1 px ghosts: draw them at about one point per
+            // 3 px (keeping the loudest point of each group, so peaks stay)
+            // instead of every display point. On macOS each stroked point
+            // costs, and 2 analyzers x 6 trails was most of the analyzer's CPU.
+            const int step = juce::jmax (1, juce::roundToInt ((float) numPoints / juce::jmax (1.0f, area.getWidth() / 3.0f)));
             for (int age = trailCount - 1; age >= 0; --age)
                 if (auto* t = getTrail (age))
                 {
                     g.setColour (style.accent.withAlpha (style.trailAlpha * trailFade (age)));
-                    g.strokePath (makeLine (*t, area), juce::PathStrokeType (1.0f));
+                    g.strokePath (makeLine (*t, area, step), juce::PathStrokeType (1.0f));
                 }
         }
 
@@ -432,18 +437,28 @@ public:
     }
 
 private:
-    juce::Path makeLine (const std::vector<float>& data, juce::Rectangle<float> area) const
+    /** Polyline through the data. With step > 1, each group of `step` points
+     *  becomes one point at the group's centre with the group's highest level. */
+    juce::Path makeLine (const std::vector<float>& data, juce::Rectangle<float> area, int step = 1) const
     {
         juce::Path p;
-        p.preallocateSpace (numPoints * 3);
-        for (int i = 0; i < numPoints; ++i)
+        p.preallocateSpace ((numPoints / juce::jmax (1, step) + 2) * 3);
+        bool first = true;
+        for (int i = 0; i < numPoints; i += step)
         {
-            const float x = area.getX() + (float) i / (float) (numPoints - 1) * area.getWidth();
-            const float y = area.getY() + dbToNormY (data[(size_t) i]) * area.getHeight();
-            if (i == 0)
+            const int end = juce::jmin (numPoints, i + step);
+            float level = data[(size_t) i];
+            for (int k = i + 1; k < end; ++k)
+                level = juce::jmax (level, data[(size_t) k]);
+
+            const float centre = step == 1 ? (float) i : 0.5f * (float) (i + end - 1);
+            const float x = area.getX() + centre / (float) (numPoints - 1) * area.getWidth();
+            const float y = area.getY() + dbToNormY (level) * area.getHeight();
+            if (first)
                 p.startNewSubPath (x, y);
             else
                 p.lineTo (x, y);
+            first = false;
         }
         return p;
     }
