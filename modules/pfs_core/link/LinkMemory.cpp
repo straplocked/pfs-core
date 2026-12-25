@@ -17,37 +17,23 @@
  #include <unistd.h>
 #endif
 
-// Change the number whenever Block changes, so that old and new plugin builds
-// in one session ignore each other instead of misreading each other.
-#define PFS_LINK_LAYOUT "1"
-
 namespace pfs::link
 {
 
-static Block& privateBlock()
-{
-    static Block block {};
-    return block;
-}
-
 #if JUCE_WINDOWS
 
-LinkMemory::LinkMemory()
+SharedMemory::SharedMemory (const char* name, size_t numBytes) : size (numBytes)
 {
-    handle = CreateFileMappingA (INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0,
-                                 (DWORD) sizeof (Block), "Local\\pfs-link-" PFS_LINK_LAYOUT);
+    const auto fullName = "Local\\" + juce::String (name);
+    handle = CreateFileMappingA (INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, (DWORD) size, fullName.toRawUTF8());
     if (handle != nullptr)
-        block = static_cast<Block*> (MapViewOfFile (handle, FILE_MAP_ALL_ACCESS, 0, 0, sizeof (Block)));
-
-    shared = block != nullptr;
-    if (! shared)
-        block = &privateBlock();
+        data = MapViewOfFile (handle, FILE_MAP_ALL_ACCESS, 0, 0, size);
 }
 
-LinkMemory::~LinkMemory()
+SharedMemory::~SharedMemory()
 {
-    if (shared)
-        UnmapViewOfFile (block);
+    if (data != nullptr)
+        UnmapViewOfFile (data);
     if (handle != nullptr)
         CloseHandle (handle);
 }
@@ -56,43 +42,39 @@ uint32_t LinkMemory::currentProcessId() { return (uint32_t) GetCurrentProcessId(
 
 #else
 
-LinkMemory::LinkMemory()
+SharedMemory::SharedMemory (const char* name, size_t numBytes) : size (numBytes)
 {
     // macOS allows 31 characters
-    const auto name = "/pfs-link-" PFS_LINK_LAYOUT "-" + juce::String ((juce::int64) getuid());
+    const auto fullName = "/" + juce::String (name) + "-" + juce::String ((juce::int64) getuid());
 
-    const int file = shm_open (name.toRawUTF8(), O_CREAT | O_RDWR, S_IRUSR | S_IWUSR);
-    if (file >= 0)
+    const int file = shm_open (fullName.toRawUTF8(), O_CREAT | O_RDWR, S_IRUSR | S_IWUSR);
+    if (file < 0)
+        return;
+
+    struct stat status {};
+
+    // macOS only lets a block be sized once, so whoever comes second gets
+    // an error here and then finds the size already right.
+    if (fstat (file, &status) == 0 && status.st_size < (off_t) size)
     {
-        struct stat status {};
-
-        // macOS only lets a block be sized once, so whoever comes second gets
-        // an error here and then finds the size already right.
-        if (fstat (file, &status) == 0 && status.st_size < (off_t) sizeof (Block))
-        {
-            const auto ignored = ftruncate (file, (off_t) sizeof (Block));
-            juce::ignoreUnused (ignored);
-        }
-
-        if (fstat (file, &status) == 0 && status.st_uid == getuid() && status.st_size >= (off_t) sizeof (Block))
-        {
-            void* mapped = mmap (nullptr, sizeof (Block), PROT_READ | PROT_WRITE, MAP_SHARED, file, 0);
-            if (mapped != MAP_FAILED)
-                block = static_cast<Block*> (mapped);
-        }
-        close (file);
+        const auto ignored = ftruncate (file, (off_t) size);
+        juce::ignoreUnused (ignored);
     }
 
-    shared = block != nullptr;
-    if (! shared)
-        block = &privateBlock();
+    if (fstat (file, &status) == 0 && status.st_uid == getuid() && status.st_size >= (off_t) size)
+    {
+        void* mapped = mmap (nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, file, 0);
+        if (mapped != MAP_FAILED)
+            data = mapped;
+    }
+    close (file);
 }
 
-LinkMemory::~LinkMemory()
+SharedMemory::~SharedMemory()
 {
     // The name is left in place on purpose: other instances may still use it.
-    if (shared)
-        munmap (block, sizeof (Block));
+    if (data != nullptr)
+        munmap (data, size);
 }
 
 uint32_t LinkMemory::currentProcessId() { return (uint32_t) getpid(); }

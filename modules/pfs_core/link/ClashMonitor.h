@@ -60,6 +60,10 @@ public:
     const std::vector<Track>& getTracks() const noexcept { return tracks; }
     const Track* findTrack (TrackId id) const;
     const Track* getOwnTrack() const;
+    /** The track a plugin instance (TrackLink::getId()) is on. */
+    const Track* getTrackOf (uint64_t instance) const;
+    /** Whether that instance is the last one in its track's chain. */
+    bool isLastInChain (uint64_t instance) const;
 
     /** Limits the display to one other track. 0 = all of them. */
     void setReference (TrackId id) { reference = id; }
