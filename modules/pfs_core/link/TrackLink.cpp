@@ -15,7 +15,9 @@ using namespace link;
 class TrackLink::Worker : private juce::Thread
 {
 public:
-    Worker() : juce::Thread ("Track link") { startThread (juce::Thread::Priority::low); }
+    // Not low priority: macOS then stretches the 50 ms wait to about 170 ms.
+    // The work itself is tiny, and none of it is done while no window is open.
+    Worker() : juce::Thread ("Track link") { startThread (juce::Thread::Priority::normal); }
     ~Worker() override { stopThread (2000); }
 
     void add (TrackLink* l)

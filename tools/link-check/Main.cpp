@@ -347,7 +347,7 @@ struct LinkTests : juce::UnitTest
             const auto id = own != nullptr ? own->id : 0u;
             comp.setCustomName ("Rhodes");
             eq.setRole (Role::background);
-            std::this_thread::sleep_for (std::chrono::milliseconds (150));
+            std::this_thread::sleep_for (std::chrono::milliseconds (500));
             monitor.update();
             own = monitor.getOwnTrack();
             expect (own != nullptr && own->name == "Rhodes" && own->id == id && own->role == Role::background);
@@ -360,18 +360,23 @@ struct LinkTests : juce::UnitTest
             b.setTrackProperties (named ("B"));
             std::vector<CutRequest> received;
             b.setCutHandler ([&] (const CutRequest& c) { received.push_back (c); });
-            std::this_thread::sleep_for (std::chrono::milliseconds (150));
             ClashMonitor monitor (a);
-            monitor.update();
+            // Waits as long as it takes on a busy computer, up to 3 seconds
+            const auto waitFor = [&] (auto&& done)
+            {
+                for (int i = 0; i < 150 && ! done(); ++i)
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            };
+            waitFor ([&] { monitor.update(); return byName (monitor, "B") != nullptr; });
             expect (byName (monitor, "B") != nullptr);
             if (auto* t = byName (monitor, "B"))
                 expect (monitor.sendCut (t->id, { 2500.0f, -3.5f, 1.4f }));
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
+            waitFor ([&] { return ! received.empty(); });
             int changes = 0;
             b.setChangeHandler ([&] { ++changes; });
             if (auto* t = byName (monitor, "B"))
                 monitor.sendRole (t->id, Role::lead);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
+            waitFor ([&] { return changes > 0; });
             expect (b.getRole() == Role::lead && a.getRole() == Role::automatic && changes == 1);
             expectEquals ((int) received.size(), 1);
             if (! received.empty())
