@@ -40,3 +40,5 @@
 #include "dsp/SVFFilter.h"
 #include "dsp/MidSideProcessor.h"
 #include "dsp/Oversampler.h"
+#include "dsp/HostBypass.h"
+#include "dsp/InputGuard.h"

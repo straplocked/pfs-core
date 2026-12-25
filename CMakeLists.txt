@@ -19,3 +19,8 @@ juce_add_binary_data(pfs_core_fonts
         "${CMAKE_CURRENT_LIST_DIR}/fonts/Audiowide-Regular.ttf"
 )
 set_target_properties(pfs_core_fonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Shared conformance tests, header only (see test/README.md). Only test
+# executables link this; it never ends up in a plugin.
+add_library(pfs_test INTERFACE)
+target_include_directories(pfs_test INTERFACE "${CMAKE_CURRENT_LIST_DIR}/test")
