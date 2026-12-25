@@ -73,6 +73,24 @@ const ClashMonitor::Track* ClashMonitor::getOwnTrack() const
     return nullptr;
 }
 
+const ClashMonitor::Track* ClashMonitor::getTrackOf (uint64_t instance) const
+{
+    for (auto& i : instances)
+        if (i.owner == instance)
+            return findTrack (i.track);
+    return nullptr;
+}
+
+bool ClashMonitor::isLastInChain (uint64_t instance) const
+{
+    const Instance* own = nullptr;
+    for (auto& i : instances)
+        if (i.owner == instance)
+            own = &i;
+    return own != nullptr && std::none_of (instances.begin(), instances.end(), [own] (const Instance& i)
+                                           { return i.track == own->track && i.laterThanPeers > own->laterThanPeers; });
+}
+
 void ClashMonitor::update()
 {
     const auto now = nowMs();

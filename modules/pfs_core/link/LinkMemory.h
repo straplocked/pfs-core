@@ -165,6 +165,7 @@ struct Slot
 /** All-zero bytes are a valid empty block, which is how the OS hands it over. */
 struct Block
 {
+    static constexpr const char* name = "pfs-link-1";
     std::atomic<int64_t> lastWatchedMs; // analysis only runs while somebody looks
     std::array<Slot, kMaxSlots> slots;
 };
@@ -172,28 +173,57 @@ struct Block
 static_assert (std::atomic<uint64_t>::is_always_lock_free && std::atomic<int64_t>::is_always_lock_free
                && std::atomic<uint32_t>::is_always_lock_free, "shared memory needs lock-free atomics");
 
-/** Maps the block. If the system refuses (a sandboxed host, for example), falls
- *  back to memory private to this binary, so instances of the same plugin still
- *  see each other. Use through juce::SharedResourcePointer. */
-class LinkMemory
+/** Named memory that all plugin binaries of one user share. It starts as zeros. */
+class SharedMemory
 {
 public:
-    LinkMemory();
-    ~LinkMemory();
+    /** @param name  up to 20 characters. Put a number in it and change that
+     *               whenever the layout changes, so that old and new plugin
+     *               builds in one session ignore each other. */
+    SharedMemory (const char* name, size_t numBytes);
+    ~SharedMemory();
 
-    Block& get() noexcept { return *block; }
-    bool isShared() const noexcept { return shared; }
-
-    static uint32_t currentProcessId();
+    /** nullptr if the system refused (a sandboxed host, for example). */
+    void* getData() const noexcept { return data; }
 
 private:
-    Block* block = nullptr;
-    bool shared = false;
+    const size_t size;
+    void* data = nullptr;
    #if JUCE_WINDOWS
     void* handle = nullptr;
    #endif
 
-    JUCE_DECLARE_NON_COPYABLE (LinkMemory)
+    JUCE_DECLARE_NON_COPYABLE (SharedMemory)
+};
+
+/** A `BlockType` in shared memory, whose all-zero bytes are a valid empty one.
+ *  Without shared memory it falls back to memory private to this binary, so
+ *  instances of the same plugin still see each other. Use through
+ *  juce::SharedResourcePointer. `BlockType::name` is the name of the memory. */
+template <typename BlockType>
+class SharedBlock
+{
+public:
+    SharedBlock() : memory (BlockType::name, sizeof (BlockType)) {}
+
+    BlockType& get() noexcept
+    {
+        if (void* data = memory.getData())
+            return *static_cast<BlockType*> (data);
+        static BlockType fallback {};
+        return fallback;
+    }
+    bool isShared() const noexcept { return memory.getData() != nullptr; }
+
+private:
+    SharedMemory memory;
+    JUCE_DECLARE_NON_COPYABLE (SharedBlock)
+};
+
+class LinkMemory : public SharedBlock<Block>
+{
+public:
+    static uint32_t currentProcessId();
 };
 
 } // namespace pfs::link

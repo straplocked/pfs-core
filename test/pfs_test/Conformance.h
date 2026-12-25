@@ -226,7 +226,8 @@ namespace pfs::test
                     auto h = makeHost (&setup);
                     h->setLayout (juce::AudioChannelSet::stereo(), true);
                     h->prepare (kRate, 256);
-                    auto in = tones (*h, 0.1, kNeutralLevel);
+                    // Long enough that the second half is past the plugin's delay
+                    auto in = tones (*h, 0.1 + 4.0 * h->proc->getLatencySamples() / kRate, kNeutralLevel);
                     const auto clean = h->run (in);
                     auto poisoned = in;
                     for (int ch = 0; ch < in.getNumChannels(); ++ch)
