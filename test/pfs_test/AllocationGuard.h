@@ -10,6 +10,10 @@
 #include <cstdlib>
 #include <new>
 
+#if defined (__APPLE__)
+ #include <pthread.h>
+#endif
+
 /**
  * Counts heap allocations and frees made by the current thread while a
  * ScopedAllocationCounter is alive. Audio code must make none.
@@ -25,30 +29,57 @@ namespace pfs::test
 {
     namespace detail
     {
-        inline thread_local int allocationWatchDepth = 0;
-        inline thread_local int allocationCount = 0;
+        struct AllocationWatch { int depth = 0, count = 0; };
+
+       #if defined (__APPLE__)
+        // Not thread_local: macOS allocates a thread's copy with malloc on first
+        // use, so the hook would call itself until the stack is full.
+        inline pthread_key_t allocationWatchKey()
+        {
+            static const pthread_key_t key = [] { pthread_key_t k {}; pthread_key_create (&k, nullptr); return k; }();
+            return key;
+        }
+        inline AllocationWatch* getAllocationWatch() noexcept
+        {
+            return static_cast<AllocationWatch*> (pthread_getspecific (allocationWatchKey()));
+        }
+        inline void setAllocationWatch (AllocationWatch* w) noexcept { pthread_setspecific (allocationWatchKey(), w); }
+       #else
+        inline thread_local AllocationWatch* allocationWatch = nullptr;
+        inline AllocationWatch* getAllocationWatch() noexcept { return allocationWatch; }
+        inline void setAllocationWatch (AllocationWatch* w) noexcept { allocationWatch = w; }
+       #endif
 
         inline void noteAllocation() noexcept
         {
-            if (allocationWatchDepth > 0)
-                ++allocationCount;
+            if (auto* w = getAllocationWatch())
+                ++w->count;
         }
     }
 
     class ScopedAllocationCounter
     {
     public:
-        ScopedAllocationCounter() noexcept
+        ScopedAllocationCounter() noexcept : watch (detail::getAllocationWatch())
         {
-            if (detail::allocationWatchDepth++ == 0)
-                detail::allocationCount = 0;
+            if (watch == nullptr)
+            {
+                watch = &own;
+                detail::setAllocationWatch (watch);
+            }
+            ++watch->depth;
         }
-        ~ScopedAllocationCounter() noexcept { --detail::allocationWatchDepth; }
+
+        ~ScopedAllocationCounter() noexcept
+        {
+            if (--watch->depth == 0)
+                detail::setAllocationWatch (nullptr);
+        }
 
         ScopedAllocationCounter (const ScopedAllocationCounter&) = delete;
         ScopedAllocationCounter& operator= (const ScopedAllocationCounter&) = delete;
 
-        int getCount() const noexcept { return detail::allocationCount; }
+        int getCount() const noexcept { return watch->count; }
 
         /** True when the hooks work here (checked by making an allocation). */
         static bool isSupported()
@@ -58,6 +89,10 @@ namespace pfs::test
             std::free (p);
             return counter.getCount() > 0;
         }
+
+    private:
+        detail::AllocationWatch own;
+        detail::AllocationWatch* watch;     // the outermost counter's on this thread
     };
 }
 
@@ -73,7 +108,12 @@ namespace pfs::test
   namespace pfs::test::detail
   {
       inline void mallocLogger (uint32_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uint32_t) { noteAllocation(); }
-      static const bool mallocLoggerInstalled = [] { malloc_logger = mallocLogger; return true; }();
+      static const bool mallocLoggerInstalled = []
+      {
+          allocationWatchKey();     // before the hook needs it
+          malloc_logger = mallocLogger;
+          return true;
+      }();
   }
  #elif defined (__GLIBC__) && ! defined (__SANITIZE_ADDRESS__)
   extern "C"

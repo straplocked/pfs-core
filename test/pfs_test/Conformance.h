@@ -290,6 +290,45 @@ namespace pfs::test
                                            what + ": " + paramId (*a.getParameters()[i]));
         }
 
+        /** Equal, apart from rounding in the last digits of a number: turning a
+            value into 0..1 and back is not exact, and differs per platform. */
+        static bool sameState (const juce::MemoryBlock& a, const juce::MemoryBlock& b)
+        {
+            if (a == b)
+                return true;
+            const auto xmlA = juce::AudioProcessor::getXmlFromBinary (a.getData(), (int) a.getSize());
+            const auto xmlB = juce::AudioProcessor::getXmlFromBinary (b.getData(), (int) b.getSize());
+            return xmlA != nullptr && xmlB != nullptr && sameXml (*xmlA, *xmlB);
+        }
+
+        static bool sameXml (const juce::XmlElement& a, const juce::XmlElement& b)
+        {
+            if (a.getTagName() != b.getTagName() || a.getNumAttributes() != b.getNumAttributes()
+                || a.getNumChildElements() != b.getNumChildElements())
+                return false;
+
+            const auto isNumber = [] (const juce::String& s) { return s.isNotEmpty() && s.containsOnly ("0123456789.-+eE"); };
+            for (int i = 0; i < a.getNumAttributes(); ++i)
+            {
+                const auto& name = a.getAttributeName (i);
+                const auto& va = a.getAttributeValue (i);
+                const auto vb = b.getStringAttribute (name);
+                if (! b.hasAttribute (name))
+                    return false;
+                if (va == vb)
+                    continue;
+                if (! isNumber (va) || ! isNumber (vb))
+                    return false;
+                const double x = va.getDoubleValue(), y = vb.getDoubleValue();
+                if (std::abs (x - y) > 1.0e-5 * juce::jmax (1.0e-3, std::abs (x), std::abs (y)))
+                    return false;
+            }
+            for (int i = 0; i < a.getNumChildElements(); ++i)
+                if (! sameXml (*a.getChildElement (i), *b.getChildElement (i)))
+                    return false;
+            return true;
+        }
+
         void testState()
         {
             beginTest ("State: every parameter survives save and load; bad data is ignored");
@@ -306,7 +345,7 @@ namespace pfs::test
                 fresh->setStateInformation (saved.getData(), (int) saved.getSize());
                 expectSameParams (*a, *fresh, "new instance");
                 fresh->getStateInformation (again);
-                expect (saved == again, "saving, loading and saving again gives different data");
+                expect (sameState (saved, again), "saving, loading and saving again gives different data");
 
                 randomise (*reused, rng);
                 reused->setStateInformation (saved.getData(), (int) saved.getSize());
