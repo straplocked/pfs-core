@@ -135,6 +135,23 @@ void ClashOverlay::paintSelection (juce::Graphics& g, const ClashMonitor::Clash&
 }
 
 //==============================================================================
+void ClashPanel::CheckBox::paintButton (juce::Graphics& g, bool isOver, bool)
+{
+    auto area = getLocalBounds().toFloat();
+    const auto box = area.removeFromLeft (18.0f).withSizeKeepingCentre (14.0f, 14.0f);
+    g.setColour (colours.raised.brighter (isOver ? 0.15f : 0.0f));
+    g.fillRoundedRectangle (box, 3.0f);
+    g.setColour (getToggleState() ? colours.accent : colours.textDim);
+    g.drawRoundedRectangle (box, 3.0f, 1.0f);
+    if (getToggleState())
+        g.fillRoundedRectangle (box.reduced (3.5f), 1.5f);
+
+    g.setColour (colours.text);
+    g.setFont (Fonts::getBody (12.0f));
+    g.drawText (getButtonText(), area.withTrimmedLeft (5.0f), juce::Justification::centredLeft, false);
+}
+
+//==============================================================================
 class ClashPanel::ClashRow : public juce::Component
 {
 public:
@@ -237,8 +254,9 @@ private:
         b.setTooltip (t == nullptr ? juce::String()
                       : possible   ? "Adds an EQ band on " + t->name + ": " + formatDb (clash.cut.gainDb) + " down at " + formatHz (clash.cut.hz)
                                    : "Put an Advanced EQ on " + t->name + " to cut there");
-        b.setColour (juce::TextButton::buttonColourId, suggested && possible ? panel.colours.accent.withAlpha (0.3f)
-                                                                             : panel.colours.background);
+        b.setColour (juce::TextButton::buttonOnColourId, panel.colours.accent.withAlpha (0.3f));
+        b.setColour (juce::TextButton::textColourOnId, panel.colours.text);
+        b.setToggleState (suggested && possible, juce::dontSendNotification);
     }
 
     ClashPanel& panel;
@@ -304,7 +322,7 @@ public:
         g.setColour (colour);
         g.fillRoundedRectangle (area.withWidth (4.0f), 2.0f);
 
-        auto spectrum = getLocalBounds().reduced (0, 5).withLeft (getWidth() - 184).withWidth (72).toFloat();
+        auto spectrum = getLocalBounds().reduced (0, 5).withLeft (getWidth() - 164).withWidth (52).toFloat();
         juce::Path p;
         p.startNewSubPath (spectrum.getBottomLeft());
         for (int b = 0; b < kNumBands; b += 2)
@@ -318,8 +336,8 @@ public:
 
         g.setColour (track.ignored ? panel.colours.textDim : panel.colours.text);
         g.setFont (track.isSelf ? Fonts::getBold (12.0f) : Fonts::getBody (12.0f));
-        g.drawText (track.isSelf ? track.name + " (this)" : track.name,
-                    getLocalBounds().withLeft (12).withRight (getWidth() - 190), juce::Justification::centredLeft, true);
+        g.drawText (track.name,
+                    getLocalBounds().withLeft (12).withRight (getWidth() - 168), juce::Justification::centredLeft, true);
     }
 
     void resized() override { role.setBounds (getLocalBounds().removeFromRight (108).reduced (4, 8)); }
@@ -352,12 +370,20 @@ class ClashPanel::Content : public juce::Component
 public:
     explicit Content (ClashPanel& p) : panel (p) {}
 
-    void refresh()
+    void refresh (bool reorder)
     {
-        const auto& clashes = panel.monitor.getClashes();
         const auto& tracks = panel.monitor.getTracks();
 
-        setCount (clashRows, juce::jmin (8, (int) clashes.size()));
+        // The list holds still under the mouse, so that a click can't land on
+        // a row that has just moved there.
+        if (reorder || ! isMouseOver (true))
+            pickClashes();
+        std::erase_if (clashes, [this] (auto& c)
+        {
+            return panel.monitor.findTrack (c.trackA) == nullptr || panel.monitor.findTrack (c.trackB) == nullptr;
+        });
+
+        setCount (clashRows, (int) clashes.size());
         setCount (trackRows, (int) tracks.size());
         for (int i = 0; i < clashRows.size(); ++i)
             clashRows[i]->set (clashes[(size_t) i]);
@@ -378,7 +404,7 @@ public:
     {
         g.setFont (Fonts::getBold (12.0f));
         g.setColour (panel.colours.textDim);
-        g.drawText ("WORST CLASHES", 2, 0, getWidth(), kHeading, juce::Justification::centredLeft, false);
+        g.drawText ("CLASHES", 2, 0, getWidth(), kHeading, juce::Justification::centredLeft, false);
         g.drawText ("TRACKS", 2, tracksTop - kHeading, getWidth(), kHeading, juce::Justification::centredLeft, false);
 
         g.setFont (Fonts::getBody (12.0f));
@@ -392,7 +418,24 @@ public:
     }
 
 private:
-    static constexpr int kHeading = 24, kEmpty = 56;
+    static constexpr int kHeading = 24, kEmpty = 56, kMaxRows = 5;
+
+    void pickClashes()
+    {
+        clashes = panel.monitor.getClashes();
+        const auto* own = panel.monitor.getOwnTrack();
+        const auto ownId = own != nullptr ? own->id : 0;
+        // This track's clashes first, then the worst. In coarse steps, or
+        // near-equal rows would keep swapping places.
+        const auto rank = [ownId] (const ClashMonitor::Clash& c)
+        {
+            const bool involvesOwn = c.trackA == ownId || c.trackB == ownId;
+            return std::make_tuple (! involvesOwn, -juce::roundToInt (c.score * 5.0f), c.trackA, c.trackB, c.hz);
+        };
+        std::sort (clashes.begin(), clashes.end(), [&] (auto& x, auto& y) { return rank (x) < rank (y); });
+        if (clashes.size() > kMaxRows)
+            clashes.resize (kMaxRows);
+    }
 
     template <typename Row>
     void setCount (juce::OwnedArray<Row>& rows, int count)
@@ -424,6 +467,7 @@ private:
     }
 
     ClashPanel& panel;
+    std::vector<ClashMonitor::Clash> clashes;
     juce::OwnedArray<ClashRow> clashRows;
     juce::OwnedArray<TrackRow> trackRows;
     int tracksTop = 0;
@@ -442,8 +486,7 @@ ClashPanel::ClashPanel (TrackLink& l, ClashMonitor& m, ClashColours c)
     };
     addAndMakeVisible (closeButton);
 
-    graphToggle.setColour (juce::ToggleButton::textColourId, colours.text);
-    graphToggle.setColour (juce::ToggleButton::tickColourId, colours.accent);
+    graphToggle.setButtonText ("Show on graph");
     graphToggle.setTooltip ("Draws the other tracks behind this one and marks clashes in red");
     graphToggle.onClick = [this]
     {
@@ -460,6 +503,7 @@ ClashPanel::ClashPanel (TrackLink& l, ClashMonitor& m, ClashColours c)
     viewport.setViewedComponent (content.get(), false);
     viewport.setScrollBarsShown (true, false);
     viewport.setScrollBarThickness (8);
+    viewport.getVerticalScrollBar().setColour (juce::ScrollBar::thumbColourId, colours.textDim.withAlpha (0.5f));
     addAndMakeVisible (viewport);
 }
 
@@ -481,7 +525,7 @@ void ClashPanel::visibilityChanged()
 
 void ClashPanel::timerCallback() { refresh(); }
 
-void ClashPanel::refresh()
+void ClashPanel::refresh (bool reorder)
 {
     graphToggle.setToggleState (link.isShownOnGraph(), juce::dontSendNotification);
 
@@ -510,7 +554,7 @@ void ClashPanel::refresh()
         notice.clear();
         repaint();
     }
-    content->refresh();
+    content->refresh (reorder);
 }
 
 void ClashPanel::makeCut (const ClashMonitor::Clash& c, ClashMonitor::TrackId on)
@@ -523,9 +567,7 @@ void ClashPanel::makeCut (const ClashMonitor::Clash& c, ClashMonitor::TrackId on
     bool done = false;
     if (t->isSelf)
     {
-        done = onOwnCut != nullptr;
-        if (done)
-            onOwnCut (clash.cut);
+        done = onOwnCut != nullptr && onOwnCut (clash.cut);
     }
     else
     {
@@ -533,7 +575,8 @@ void ClashPanel::makeCut (const ClashMonitor::Clash& c, ClashMonitor::TrackId on
     }
 
     notice = done ? "Cut " + t->name + " by " + formatDb (clash.cut.gainDb) + " at " + formatHz (clash.cut.hz)
-                  : t->name + " did not answer. Try again.";
+                  : t->isSelf ? juce::String ("No free band at ") + formatHz (clash.cut.hz)
+                              : t->name + " did not answer. Try again.";
     noticeUntilMs = nowMs() + 6000;
     if (done)
     {
@@ -545,7 +588,7 @@ void ClashPanel::makeCut (const ClashMonitor::Clash& c, ClashMonitor::TrackId on
     juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<ClashPanel> (this)]
     {
         if (safe != nullptr)
-            safe->refresh();
+            safe->refresh (true);
     });
 }
 
@@ -566,14 +609,15 @@ void ClashPanel::showMore (const ClashMonitor::Clash& c, juce::Component& button
     const float level = energy > 1.0e-12f ? 10.0f * std::log10 (energy) : kFloorDb;
 
     juce::PopupMenu menu;
+    menu.setLookAndFeel (&getLookAndFeel());
     menu.addSectionHeader ("Cut this track only while " + other->name + " plays");
     menu.addItem ("Add a ducking band at " + formatHz (c.cut.hz),
                   [safe = juce::Component::SafePointer<ClashPanel> (this), cut = c.cut, level, name = other->name]
     {
         if (safe == nullptr || safe->onDuck == nullptr)
             return;
-        safe->onDuck (cut, level);
-        safe->notice = "Now choose " + name + " as this plugin's sidechain in your DAW";
+        safe->notice = safe->onDuck (cut, level) ? "Now choose " + name + " as this plugin's sidechain in your DAW"
+                                                 : "No free band at " + formatHz (cut.hz);
         safe->noticeUntilMs = nowMs() + 15000;
         safe->repaint();
     });

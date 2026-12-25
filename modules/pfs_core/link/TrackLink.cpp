@@ -357,6 +357,16 @@ void TrackLink::analyse (Slot& slot)
             strongest = juce::jmax (strongest, power[(size_t) k]);
         }
 
+        // Bass bands can be narrower than a bin: draw a line between the bins,
+        // not stairs.
+        if (hi - lo < 1.0f)
+        {
+            const float centre = bandToHz ((float) b) / binHz;
+            const int k = juce::jlimit (0, size / 2 - 1, (int) centre);
+            const auto level = [&] (int bin) { return std::log (power[(size_t) bin] + 1.0e-12f); };
+            strongest = std::exp (juce::jmap (centre - (float) k, level (k), level (k + 1)));
+        }
+
         const auto toDb = [] (float p)
         {
             const float db = p > 1.0e-12f ? 10.0f * std::log10 (p) : kFloorDb;

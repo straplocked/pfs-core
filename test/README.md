@@ -47,6 +47,10 @@ static pfs::test::ConformanceTests conformanceTests (makeConfig());
 - `knownClicks`: controls that click and should not. They are logged on every
   run, and the test fails as soon as one is fixed, so the list stays honest.
 
+`TrackLink.h` is separate: a plugin with a `pfs::TrackLink` adds
+`static pfs::test::TrackLinkTests<MyProcessor> trackLinkTests ("MyPlugin");`
+to check that other tracks see its output and that its name is saved.
+
 A synth has no audio input, so the latency, bypass and click checks are skipped.
 
 ## Checking the checks

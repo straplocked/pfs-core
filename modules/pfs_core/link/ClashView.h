@@ -53,10 +53,10 @@ public:
     /** The user changed something that belongs in the saved session. */
     std::function<void()> onStateChanged;
     /** Adds the cut in this plugin. */
-    std::function<void (const link::CutRequest&)> onOwnCut;
+    std::function<bool (const link::CutRequest&)> onOwnCut;
     /** Optional: turns this track down in the clash only while the other track
      *  plays, keyed from the plugin's sidechain input. */
-    std::function<void (const link::CutRequest&, float otherLevelDb)> onDuck;
+    std::function<bool (const link::CutRequest&, float otherLevelDb)> onDuck;
 
     /** The clash picked in the list, if it involves the own track. */
     const ClashMonitor::Clash* getSelected() const { return hasSelected ? &selected : nullptr; }
@@ -71,7 +71,7 @@ private:
     class Content;
 
     void timerCallback() override;
-    void refresh();
+    void refresh (bool reorder = false);
     void makeCut (const ClashMonitor::Clash& clash, ClashMonitor::TrackId on);
     void showMore (const ClashMonitor::Clash& clash, juce::Component& button);
     void editOwnName();
@@ -81,7 +81,17 @@ private:
     const ClashColours colours;
 
     juce::TextButton closeButton { "X" };
-    juce::ToggleButton graphToggle { "Show on graph" };
+    /** Drawn here, because the plugins' own check boxes differ. */
+    class CheckBox : public juce::ToggleButton
+    {
+    public:
+        explicit CheckBox (const ClashColours& c) : colours (c) {}
+        void paintButton (juce::Graphics&, bool isOver, bool isDown) override;
+    private:
+        const ClashColours& colours;
+    };
+
+    CheckBox graphToggle { colours };
     juce::ComboBox referenceBox;
     juce::Viewport viewport;
     std::unique_ptr<Content> content;
