@@ -15,6 +15,9 @@ One copy of the code every plugin used to duplicate.
 | `modules/pfs_core/presets/` | Preset favourites store and the preset browser panel (templated on the plugin's PresetManager) |
 | `modules/pfs_core/midi/MIDILearnManager.h` | Lock-free MIDI CC learn (no locks or allocation on the audio thread) |
 | `modules/pfs_core/dsp/` | Cytomic TPT state variable filter (`pfs::SVFFilter`, `pfs::FilterType`) and Mid/Side helpers, linear-phase `pfs::Oversampler<N>` (all stages built in prepare, no allocation when switching) |
+| `modules/pfs_core/dsp/HostBypass.h` | Bypass that keeps the track in time: dry audio delayed by the reported latency, short crossfade, no stale audio on resume |
+| `modules/pfs_core/dsp/InputGuard.h` | Replaces NaN, infinite and absurdly loud input samples with silence (safe under `-ffast-math`) |
+| `test/` | `pfs_test`: conformance tests every plugin runs ([how to use it](test/README.md)) |
 | `fonts/` | Embedded font files and their OFL licences |
 
 More shared DSP (loudness meter) moves in step by step.
