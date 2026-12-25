@@ -17,6 +17,7 @@ One copy of the code every plugin used to duplicate.
 | `modules/pfs_core/dsp/` | Cytomic TPT state variable filter (`pfs::SVFFilter`, `pfs::FilterType`) and Mid/Side helpers, linear-phase `pfs::Oversampler<N>` (all stages built in prepare, no allocation when switching) |
 | `modules/pfs_core/dsp/HostBypass.h` | Bypass that keeps the track in time: dry audio delayed by the reported latency, short crossfade, no stale audio on resume |
 | `modules/pfs_core/dsp/InputGuard.h` | Replaces NaN, infinite and absurdly loud input samples with silence (safe under `-ffast-math`) |
+| `modules/pfs_core/link/` | Track link: instances of all Advanced plugins see each other's track name and spectrum, find where tracks clash and suggest cuts. Display only, it never touches the audio. `tools/link-check` tests it |
 | `test/` | `pfs_test`: conformance tests every plugin runs ([how to use it](test/README.md)) |
 | `fonts/` | Embedded font files and their OFL licences |
 

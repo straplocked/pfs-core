@@ -8,3 +8,8 @@
 #include "ui/Fonts.cpp"
 #include "help/HelpOverlay.cpp"
 #include "dsp/SVFFilter.cpp"
+#include "link/LinkMemory.cpp"
+#include "link/TrackLink.cpp"
+#include "link/ClashDetector.cpp"
+#include "link/ClashMonitor.cpp"
+#include "link/ClashView.cpp"

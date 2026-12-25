@@ -42,3 +42,8 @@
 #include "dsp/Oversampler.h"
 #include "dsp/HostBypass.h"
 #include "dsp/InputGuard.h"
+#include "link/LinkMemory.h"
+#include "link/TrackLink.h"
+#include "link/ClashDetector.h"
+#include "link/ClashMonitor.h"
+#include "link/ClashView.h"
