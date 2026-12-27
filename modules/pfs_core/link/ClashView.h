@@ -30,6 +30,7 @@ struct ClashOverlay
         juce::Rectangle<float> area;
         std::function<float (float hz)> x;
         std::function<float (float db)> y;
+        float tiltDbPerOctave = 0.0f;       // as the plugin's own analyser is tilted around 1 kHz
     };
 
     static void paint (juce::Graphics& g, const ClashMonitor& monitor, const Axes& axes, const ClashColours& colours);

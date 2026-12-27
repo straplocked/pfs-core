@@ -46,8 +46,15 @@ void ClashOverlay::paint (juce::Graphics& g, const ClashMonitor& monitor, const 
     g.reduceClipRegion (axes.area.toNearestInt());
 
     std::array<float, kNumBands> xs;
+    ClashMonitor::Bands ownLevels = own->displayDb;
     for (int b = 0; b < kNumBands; ++b)
-        xs[(size_t) b] = axes.x (bandToHz ((float) b));
+    {
+        const float hz = bandToHz ((float) b);
+        const float tilt = axes.tiltDbPerOctave * std::log2 (hz / 1000.0f);
+        xs[(size_t) b] = axes.x (hz);
+        others[(size_t) b] += tilt;
+        ownLevels[(size_t) b] += tilt;
+    }
 
     // Red where the two overlap, as strong as the clash
     const auto& clash = monitor.getOwnClash();
@@ -56,7 +63,7 @@ void ClashOverlay::paint (juce::Graphics& g, const ClashMonitor& monitor, const 
         juce::Path overlap;
         overlap.startNewSubPath (xs.front(), axes.area.getBottom());
         for (size_t b = 0; b < xs.size(); ++b)
-            overlap.lineTo (xs[b], axes.y (juce::jmin (others[b], own->displayDb[b])));
+            overlap.lineTo (xs[b], axes.y (juce::jmin (others[b], ownLevels[b])));
         overlap.lineTo (xs.back(), axes.area.getBottom());
         overlap.closeSubPath();
 
