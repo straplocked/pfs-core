@@ -45,14 +45,16 @@ private:
 /**
  * Checks the presets of a plugin, and that they can be saved, shared and
  * loaded. The processor needs getPresetManager() (a pfs::PresetLibrary) and
- * getAPVTS(). `soundParameter` is a control that a preset stores.
+ * getAPVTS(). `soundParameter` is a control that a preset stores. A preset may
+ * be meant to stay silent without notes, such as a gate that is played over
+ * MIDI: `mayBeSilent` names those.
  */
 template <typename Processor>
 class PresetTests : public juce::UnitTest
 {
 public:
-    PresetTests (const juce::String& category, const juce::String& soundParameter)
-        : juce::UnitTest ("Presets (pfs_test)", category), control (soundParameter) {}
+    PresetTests (const juce::String& category, const juce::String& soundParameter, const juce::StringArray& mayBeSilent = {})
+        : juce::UnitTest ("Presets (pfs_test)", category), control (soundParameter), silentPresets (mayBeSilent) {}
 
     void runTest() override
     {
@@ -69,6 +71,7 @@ public:
 
 private:
     const juce::String control;
+    const juce::StringArray silentPresets;
 
     static PresetLibrary& presetsOf (Processor& p) { return p.getPresetManager(); }
     float read (Processor& p) const                { return findParam (p, control)->getValue(); }
@@ -178,7 +181,7 @@ private:
             const double change = levelDb (out, from) - before, peak = toDb (out.getMagnitude (from, out.getNumSamples() - from));
             expect (allFinite (out), preset.name);
             // Effects such as a telephone take most of the sound away
-            expect (change < 12.0 && change > -30.0, preset.name + " changes the level by " + juce::String (change, 1) + " dB");
+            expect (change < 12.0 && (change > -30.0 || silentPresets.contains (preset.name)), preset.name + " changes the level by " + juce::String (change, 1) + " dB");
             expect (peak < 9.0, preset.name + " peaks at " + juce::String (peak, 1) + " dB");
             if (list)
                 logMessage (preset.category + " | " + preset.name + " | " + juce::String (change, 1) + " dB | peak " + juce::String (peak, 1));
