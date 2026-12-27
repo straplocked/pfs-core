@@ -34,6 +34,8 @@
 #include "analyzer/SpectrumVisualiser.h"
 #include "help/HelpOverlay.h"
 #include "presets/PresetMetadata.h"
+#include "presets/PresetLibrary.h"
+#include "presets/PresetActions.h"
 #include "presets/PresetBrowserPanel.h"
 #include "midi/MIDILearnManager.h"
 #include "dsp/FilterTypes.h"

@@ -51,6 +51,14 @@ static pfs::test::ConformanceTests conformanceTests (makeConfig());
 `static pfs::test::TrackLinkTests<MyProcessor> trackLinkTests ("MyPlugin");`
 to check that other tracks see its output and that its name is saved.
 
+`Presets.h` is separate too: a plugin whose PresetManager is a `pfs::PresetLibrary` adds
+`static pfs::test::PresetTests<MyProcessor> presetTests ("MyPlugin", "threshold");`
+with the ID of any parameter that presets set. It loads every factory preset, and tests
+saving, renaming, importing, exporting and broken files. Put a
+`pfs::test::TemporaryPresetFolder` at the start of `main()`, so the tests never touch the
+presets of the person running them. `PFS_LIST_PRESETS=1` prints how much each preset
+changes the level.
+
 A synth has no audio input, so the latency, bypass and click checks are skipped.
 
 ## Checking the checks
