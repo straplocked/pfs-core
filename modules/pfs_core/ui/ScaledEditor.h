@@ -33,7 +33,7 @@ public:
     /** Changes the scale and remembers it. Values between the steps go to the one below. */
     void setScale (int percent);
     /** What is in use now; less than the chosen scale if that does not fit. */
-    int getScale() const { return scale; }
+    int getScale() const { return currentScale; }
     int getLargestScale() const;
 
     juce::Component& getContent() { return content; }     // for tests
@@ -85,7 +85,7 @@ private:
     void applyScale();
     void applySize();
 
-    int wantedScale = 100, scale = 100;
+    int wantedScale = 100, currentScale = 100;
     juce::Point<int> chosen;
     juce::Point<int> smallest { 1, 1 }, largest { 0x3fff, 0x3fff };
     bool resizing = false;          // by this class, not by the host or the person

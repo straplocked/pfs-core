@@ -45,7 +45,7 @@ template <typename Processor>
 class WindowTests : public juce::UnitTest
 {
 public:
-    explicit WindowTests (const juce::String& category) : juce::UnitTest ("Window (pfs_test)", category) {}
+    explicit WindowTests (const juce::String& plugin) : juce::UnitTest ("Window (pfs_test)", plugin) {}
 
     void runTest() override
     {

@@ -39,11 +39,11 @@ int ScaledEditor::stepFor (int percent)
 //==============================================================================
 // Rounded down here and up in resized(), so that a size survives the round trip
 // and the content always covers the whole window.
-int ScaledEditor::toWindow (int contentUnits) const { return contentUnits * scale / 100; }
+int ScaledEditor::toWindow (int contentUnits) const { return contentUnits * currentScale / 100; }
 
 void ScaledEditor::resized()
 {
-    const auto toContent = [this] (int pixels) { return (pixels * 100 + scale - 1) / scale; };
+    const auto toContent = [this] (int pixels) { return (pixels * 100 + currentScale - 1) / currentScale; };
     const juce::Rectangle<int> area (toContent (getWidth()), toContent (getHeight()));
     if (! resizing)
         chosen = area.getBottomRight();
@@ -58,13 +58,13 @@ juce::Rectangle<int> ScaledEditor::getScreen() const
     const auto& displays = juce::Desktop::getInstance().getDisplays();
     if (isShowing())
         if (const auto* display = displays.getDisplayForRect (getScreenBounds()))
-            return display->userBounds;
+            return display->userBounds.toNearestInt();
 
     // Not open yet: it may appear on any of them
     juce::Rectangle<int> screen;
     for (const auto& display : displays.displays)
         if (display.userBounds.getWidth() > screen.getWidth())
-            screen = display.userBounds;
+            screen = display.userBounds.toNearestInt();
     return screen;
 }
 
@@ -74,8 +74,8 @@ juce::Point<int> ScaledEditor::fit (juce::Point<int> size) const
     if (! screen.isEmpty())
     {
         // Leave room for the host's window frame
-        size.x = juce::jmin (size.x, (screen.getWidth() - 20) * 100 / scale);
-        size.y = juce::jmin (size.y, (screen.getHeight() - 80) * 100 / scale);
+        size.x = juce::jmin (size.x, (screen.getWidth() - 20) * 100 / currentScale);
+        size.y = juce::jmin (size.y, (screen.getHeight() - 80) * 100 / currentScale);
     }
     return { juce::jlimit (smallest.x, largest.x, size.x), juce::jlimit (smallest.y, largest.y, size.y) };
 }
@@ -91,8 +91,8 @@ int ScaledEditor::getLargestScale() const
 //==============================================================================
 void ScaledEditor::applyScale()
 {
-    scale = juce::jmin (wantedScale, getLargestScale());
-    content.setTransform (juce::AffineTransform::scale ((float) scale / 100.0f));
+    currentScale = juce::jmin (wantedScale, getLargestScale());
+    content.setTransform (juce::AffineTransform::scale ((float) currentScale / 100.0f));
 
     const juce::ScopedValueSetter<bool> guard (resizing, true);
     setResizeLimits (toWindow (smallest.x), toWindow (smallest.y), toWindow (largest.x), toWindow (largest.y));
@@ -101,7 +101,7 @@ void ScaledEditor::applyScale()
 void ScaledEditor::applySize()
 {
     // At 100 % a window larger than the screen stays possible, as it always was
-    const auto size = scale > 100 ? fit (chosen) : chosen;
+    const auto size = currentScale > 100 ? fit (chosen) : chosen;
     const juce::ScopedValueSetter<bool> guard (resizing, true);
     setSize (toWindow (size.x), toWindow (size.y));
     resized();      // the scale may have changed and the window not
@@ -156,7 +156,7 @@ void ScaledEditor::addViewItems (juce::PopupMenu& menu, std::initializer_list<Na
     menu.addSectionHeader ("Text and controls");
     const int most = getLargestScale();
     for (const int percent : kScales)
-        menu.addItem (juce::String (percent) + " %", percent <= most, percent == scale,
+        menu.addItem (juce::String (percent) + " %", percent <= most, percent == currentScale,
                       [safe, percent] { if (safe != nullptr) safe->setScale (percent); });
 }
 
