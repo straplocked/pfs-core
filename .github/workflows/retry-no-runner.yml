@@ -1,0 +1,42 @@
+name: Retry a build that never got a machine
+
+# GitHub sometimes has no free Mac. The job then waits for 15 minutes or more,
+# is cancelled before its first step, and the whole run counts as failed.
+# This starts such a job again. A build that really failed is left alone.
+#
+# In a plugin, call it from a workflow with:
+#   on:
+#     workflow_run:
+#       workflows: [Build]
+#       types: [completed]
+
+on:
+  workflow_call:
+
+jobs:
+  retry:
+    # Several jobs may need a retry, one per attempt
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 8
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUNS: repos/${{ github.repository }}/actions
+      RUN: ${{ github.event.workflow_run.id }}
+    steps:
+      - name: Start the job again
+        run: |
+          job=$(gh api "$RUNS/runs/$RUN/jobs" --jq '[.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0)][0].id // empty')
+          if [ -z "$job" ]; then
+            echo "Every job got a machine. Nothing to retry."
+            exit 0
+          fi
+          reason=$(gh api "repos/${{ github.repository }}/check-runs/$job/annotations" --jq '[.[].message | select(contains("not acquired by Runner"))] | length')
+          if [ "$reason" = 0 ]; then
+            echo "Job $job was cancelled for another reason. Leaving it alone."
+            exit 0
+          fi
+          gh api -X POST "$RUNS/jobs/$job/rerun"
+          echo "Job $job runs again."
