@@ -13,7 +13,8 @@ namespace pfs::test
 {
 
 /** Gives the presets a folder of their own while it exists. Every test program
-    needs one in main(), so that it never touches the presets of its user. */
+    needs one in main(), so that it never touches the presets of its user. The size of text and
+    controls that the user chose is kept away in the same way. */
 struct TemporaryPresetFolder
 {
     TemporaryPresetFolder() : folder (juce::File::createTempFile ("presets")), before (current())
@@ -38,6 +39,7 @@ private:
     {
         current() = file;
         PresetLibrary::setFolderForTests (file);
+        ScaledEditor::setFileForTests (file == juce::File() ? file : file.getChildFile ("scale.txt"));
     }
     const juce::File before;
 };
