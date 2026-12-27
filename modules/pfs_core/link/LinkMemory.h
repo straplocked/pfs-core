@@ -60,7 +60,7 @@ inline int64_t nowUs()
 
 inline int64_t nowMs() { return nowUs() / 1000; }
 
-enum class PluginKind : uint32_t { eq = 1, compressor, limiter, multiband };
+enum class PluginKind : uint32_t { eq = 1, compressor, limiter, multiband, deesser, gate };
 
 /** Which track keeps its sound when two clash. */
 enum class Role : uint32_t { automatic = 0, lead, support, background, ignore };
