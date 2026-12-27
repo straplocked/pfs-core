@@ -7,6 +7,9 @@
 
 #include "ui/Fonts.cpp"
 #include "help/HelpOverlay.cpp"
+#include "presets/PresetLibrary.cpp"
+#include "presets/PresetActions.cpp"
+#include "presets/PresetBrowserPanel.cpp"
 #include "dsp/SVFFilter.cpp"
 #include "link/LinkMemory.cpp"
 #include "link/TrackLink.cpp"

@@ -12,7 +12,7 @@ One copy of the code every plugin used to duplicate.
 | `modules/pfs_core/utils/TripleBuffer.h` | Lock-free audio thread to UI thread transfer |
 | `modules/pfs_core/analyzer/SpectrumVisualiser.h` | Spectrum display: trails, peak hold, hold-to-capture labels |
 | `modules/pfs_core/help/HelpOverlay` | Hover help overlay; each plugin passes its help text lookup and colours |
-| `modules/pfs_core/presets/` | Preset favourites store and the preset browser panel (templated on the plugin's PresetManager) |
+| `modules/pfs_core/presets/` | Presets: `PresetLibrary` (load, save, rename, import and export; plugins derive their PresetManager from it), `PresetActions` (the menu, dialogs and drag and drop), the browser panel and the favourites store |
 | `modules/pfs_core/midi/MIDILearnManager.h` | Lock-free MIDI CC learn (no locks or allocation on the audio thread) |
 | `modules/pfs_core/dsp/` | Cytomic TPT state variable filter (`pfs::SVFFilter`, `pfs::FilterType`) and Mid/Side helpers, linear-phase `pfs::Oversampler<N>` (all stages built in prepare, no allocation when switching) |
 | `modules/pfs_core/dsp/HostBypass.h` | Bypass that keeps the track in time: dry audio delayed by the reported latency, short crossfade, no stale audio on resume |
