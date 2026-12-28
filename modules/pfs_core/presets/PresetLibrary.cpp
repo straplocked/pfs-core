@@ -699,6 +699,42 @@ bool PresetLibrary::pasteSettings()
     return true;
 }
 
+juce::String PresetLibrary::toClipboardText (const Values& values) const
+{
+    auto state = makeState();
+    for (const auto& [id, value] : values)
+        setParam (state, id, value);
+    return toXml ({ "Copied settings", "User", state })->toString();
+}
+
+PresetLibrary::Values PresetLibrary::fromClipboardText (const juce::String& text) const
+{
+    const auto xml = juce::XmlDocument::parse (text);
+    const auto state = xml != nullptr ? fromXml (*xml) : juce::ValueTree();
+    Values values;
+    if (! state.isValid())
+        return values;
+    for (auto* parameter : apvts.processor.getParameters())
+    {
+        const auto* p = dynamic_cast<juce::RangedAudioParameter*> (parameter);
+        if (p == nullptr || isGlobal (p->getParameterID()))
+            continue;
+        const auto child = state.getChildWithProperty (kId, p->getParameterID());
+        const bool named = child.hasProperty (kValue) && ! isMonitoring (p->getParameterID());
+        if (named || ! keepsUnlessNamed (p->getParameterID()))
+            values.emplace_back (p->getParameterID(), named ? (float) child.getProperty (kValue) : p->convertFrom0to1 (p->getDefaultValue()));
+    }
+    return values;
+}
+
+void PresetLibrary::applyValues (const Values& values)
+{
+    auto state = makeState();
+    for (const auto& [id, value] : values)
+        setParam (state, id, value);
+    asOneStep ([&] { applyState (state, false); });
+}
+
 juce::File PresetLibrary::getUserDefaultFile() const { return getUserPresetsDirectory().getSiblingFile ("Default Settings.xml"); }
 bool PresetLibrary::saveUserDefault() const          { return writePreset ({ "Default", "User", captureState() }, getUserDefaultFile()); }
 void PresetLibrary::clearUserDefault() const         { getUserDefaultFile().deleteFile(); }
