@@ -100,6 +100,15 @@ public:
     void copySettings() const;
     bool pasteSettings();
 
+    /** The same for an instance that is seen from outside, such as one on another
+        track: parameter IDs with their values. */
+    using Values = std::vector<std::pair<juce::String, float>>;
+    juce::String toClipboardText (const Values&) const;
+    /** Everything that belongs to a sound, with defaults for what the text leaves
+        out. Empty if the text holds no settings of this plugin. */
+    Values fromClipboardText (const juce::String&) const;
+    void applyValues (const Values&);
+
     /** The settings a new instance starts with. */
     bool saveUserDefault() const;
     void clearUserDefault() const;
