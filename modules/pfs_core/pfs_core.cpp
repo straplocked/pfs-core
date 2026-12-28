@@ -9,6 +9,7 @@
 #include "ui/ScaledEditor.cpp"
 #include "help/HelpOverlay.cpp"
 #include "presets/PresetLibrary.cpp"
+#include "presets/ProgramChange.cpp"
 #include "presets/PresetActions.cpp"
 #include "presets/PresetBrowserPanel.cpp"
 #include "dsp/SVFFilter.cpp"

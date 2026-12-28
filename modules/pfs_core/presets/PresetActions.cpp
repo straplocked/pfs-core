@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "PresetActions.h"
+#include "ProgramChange.h"
 
 namespace pfs
 {
@@ -55,6 +56,16 @@ void PresetActions::addSettingsItems (juce::PopupMenu& menu)
     menu.addItem ("Copy settings", [safe] { if (safe != nullptr) safe->library.copySettings(); });
     menu.addItem ("Paste settings", [safe] { if (safe != nullptr) safe->library.pasteSettings(); });
     menu.addSeparator();
+    if (auto* programs = library.getProgramChange(); programs != nullptr && programs->hasOwnSwitch())
+    {
+        menu.addItem ("Load presets by MIDI program change", true, programs->isOn(), [safe]
+        {
+            if (safe != nullptr)
+                if (auto* p = safe->library.getProgramChange())
+                    p->setOn (! p->isOn());
+        });
+        menu.addSeparator();
+    }
     menu.addItem ("Start new instances with these settings", [safe] { if (safe != nullptr) safe->library.saveUserDefault(); });
     menu.addItem ("Start new instances with the factory settings", library.hasUserDefault(), false,
                   [safe] { if (safe != nullptr) safe->library.clearUserDefault(); });

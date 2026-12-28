@@ -77,6 +77,7 @@ private:
     Style style;
     PresetActions actions;
     std::vector<Row> rows;
+    std::vector<int> programs;      // preset of each MIDI program, empty if not in use
     juce::String message;
 
     juce::TextEditor searchBox;
