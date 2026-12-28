@@ -60,6 +60,10 @@ namespace pfs::test
         /** Largest allowed jump, relative to the peak level (0.03 = -30 dB). */
         float clickLimit = 0.03f;
 
+        /** Seconds after the input stops until the output has to be silent.
+            Longer for echoes and reverbs. */
+        double silentAfter = 3.5;
+
         /** Largest output peak during sweeps. */
         float maxPeak = 64.0f;
 
@@ -228,6 +232,7 @@ namespace pfs::test
                     h->prepare (kRate, 256);
                     // Long enough that the second half is past the plugin's delay
                     auto in = tones (*h, 0.1 + 4.0 * h->proc->getLatencySamples() / kRate, kNeutralLevel);
+                    h->run (tones (*h, 2.0, kNeutralLevel));    // as before the second measurement: echoes may still sound
                     const auto clean = h->run (in);
                     auto poisoned = in;
                     for (int ch = 0; ch < in.getNumChannels(); ++ch)
@@ -258,7 +263,7 @@ namespace pfs::test
                 auto h = makeHost (&setup);
                 h->prepare (kRate, 256);
                 h->run (tones (*h, 0.2, 0.7f));
-                Buffer quiet (h->numInputs(), (int) (4.0 * kRate));
+                Buffer quiet (h->numInputs(), (int) ((config.silentAfter + 0.5) * kRate));
                 quiet.clear();
                 const auto out = h->run (quiet);
                 bool denormal = false;
@@ -268,7 +273,7 @@ namespace pfs::test
                 expect (! denormal, setup.name + ": denormal output");
                 const int tail = (int) (0.5 * kRate);
                 const double level = toDb (out.getMagnitude (out.getNumSamples() - tail, tail));
-                expect (level < -90.0, setup.name + ": still " + juce::String (level, 1) + " dBFS after 3.5 s");
+                expect (level < -90.0, setup.name + ": still " + juce::String (level, 1) + " dBFS after " + juce::String (config.silentAfter, 1) + " s");
             }
         }
 
