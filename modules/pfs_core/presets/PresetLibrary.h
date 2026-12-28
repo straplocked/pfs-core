@@ -13,6 +13,8 @@
 namespace pfs
 {
 
+class ProgramChange;
+
 struct Preset
 {
     juce::String name;
@@ -48,7 +50,7 @@ public:
     };
 
     PresetLibrary (juce::AudioProcessorValueTreeState&, Info, std::vector<Preset> factoryPresets);
-    virtual ~PresetLibrary() = default;
+    virtual ~PresetLibrary();
 
     const std::vector<Preset>& getAllPresets() const { return presets; }    // factory presets come first
     std::vector<juce::String> getCategories() const;
@@ -121,6 +123,11 @@ public:
     /** Call after the parameters of the session are in place. */
     void readSelection (const juce::ValueTree& state);
 
+    /** For plugins that load presets by MIDI program change, see ProgramChange. */
+    ProgramChange& offerProgramChange (const juce::String& onParameter = {});
+    /** Null if the plugin does not offer it. */
+    ProgramChange* getProgramChange() const { return programChange.get(); }
+
     /** Runs a change so that it becomes one undo step. */
     using UndoableChangeHandler = std::function<void (const std::function<void()>&)>;
     void setUndoableChangeHandler (UndoableChangeHandler h) { undoableChange = std::move (h); }
@@ -158,6 +165,8 @@ protected:
     UndoableChangeHandler undoableChange;
 
 private:
+    friend class ProgramChange;
+
     struct Shared
     {
         juce::String name, category;
@@ -206,6 +215,7 @@ private:
     };
     mutable juce::CriticalSection selectionLock;
     Selection selection;
+    std::unique_ptr<ProgramChange> programChange;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PresetLibrary)
 };

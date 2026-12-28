@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "PresetBrowserPanel.h"
+#include "ProgramChange.h"
 #include "../ui/Fonts.h"
 
 namespace pfs
@@ -174,7 +175,14 @@ void PresetBrowserPanel::paintListBoxItem (int row, juce::Graphics& g, int width
     drawHeart (g, 14.0f, (float) height * 0.5f, favourites.isFavorite (entry.text));
     g.setColour (entry.presetIndex == library.getCurrentPresetIndex() ? style.selection.brighter (0.2f) : style.textBright);
     g.setFont (Fonts::getBody (13.0f));
-    g.drawText (entry.text, kHeartWidth, 0, width - kHeartWidth - 4, height, juce::Justification::centredLeft);
+    const int numberWidth = programs.empty() ? 0 : 28;
+    g.drawText (entry.text, kHeartWidth, 0, width - kHeartWidth - 4 - numberWidth, height, juce::Justification::centredLeft);
+    if (const auto program = std::find (programs.begin(), programs.end(), entry.presetIndex); program != programs.end())
+    {
+        g.setColour (style.textDim);
+        g.setFont (Fonts::getBody (11.0f));
+        g.drawText (juce::String (program - programs.begin() + 1), width - numberWidth - 6, 0, numberWidth, height, juce::Justification::centredRight);
+    }
 }
 
 //==============================================================================
@@ -291,6 +299,8 @@ void PresetBrowserPanel::refresh()
 void PresetBrowserPanel::rebuildRows()
 {
     rows.clear();
+    const auto* programChange = library.getProgramChange();
+    programs = programChange != nullptr && programChange->isOn() ? programChange->getPresets() : std::vector<int>();
     const auto& all = library.getAllPresets();
     const auto query = searchBox.getText().trim();
     const auto chosen = categoryFilter.getText();

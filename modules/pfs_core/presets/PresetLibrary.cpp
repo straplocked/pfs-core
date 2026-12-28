@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "PresetLibrary.h"
+#include "ProgramChange.h"
 #include <cstring>
 #include <map>
 
@@ -47,6 +48,14 @@ PresetLibrary::PresetLibrary (juce::AudioProcessorValueTreeState& state, Info i,
     : apvts (state), info (std::move (i)), factory (std::move (factoryPresets))
 {
     rebuild();
+}
+
+PresetLibrary::~PresetLibrary() = default;
+
+ProgramChange& PresetLibrary::offerProgramChange (const juce::String& onParameter)
+{
+    programChange = std::make_unique<ProgramChange> (*this, apvts, onParameter);
+    return *programChange;
 }
 
 juce::File& PresetLibrary::testFolder()
@@ -191,10 +200,14 @@ void PresetLibrary::writeSelection (juce::ValueTree& state) const
     state.removeChild (state.getChildWithName (tree.getType()), nullptr);
     if (selection.name.isNotEmpty())
         state.appendChild (tree, nullptr);
+    if (programChange != nullptr)
+        programChange->writeState (state);
 }
 
 void PresetLibrary::readSelection (const juce::ValueTree& state)
 {
+    if (programChange != nullptr)
+        programChange->readState (state);
     const auto tree = state.getChildWithName ("CurrentPreset");
     Selection s;
     s.name = tree.getProperty ("name").toString();

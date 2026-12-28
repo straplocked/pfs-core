@@ -68,6 +68,7 @@ public:
         testForeignFiles();
         testSession();
         testDefaults();
+        testProgramChange();
         testDropOnEditor();
     }
 
@@ -442,6 +443,86 @@ private:
         const auto pOwner = std::make_unique<Processor>();
         auto& p = *pOwner;
         expectEquals (read (p), usual);
+    }
+
+    void testProgramChange()
+    {
+        const TemporaryPresetFolder folder;
+        const auto pOwner = std::make_unique<Processor>();
+        auto& p = *pOwner;
+        auto& presets = presetsOf (p);
+        auto* programs = presets.getProgramChange();
+        if (programs == nullptr)
+            return;
+
+        beginTest ("MIDI program change");
+        p.setPlayConfigDetails (p.getTotalNumInputChannels(), p.getTotalNumOutputChannels(), 48000.0, 512);
+        p.prepareToPlay (48000.0, 512);
+        juce::AudioBuffer<float> audio (juce::jmax (p.getTotalNumInputChannels(), p.getTotalNumOutputChannels()), 512);
+        const auto send = [&] (int program)
+        {
+            audio.clear();
+            juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::programChange (3, program), 100);
+            p.processBlock (audio, midi);
+        };
+
+        expect (! programs->isOn(), "off in a fresh plugin");
+        send (4);
+        programs->setOn (true);
+        programs->update();
+        expectEquals (presets.getCurrentPresetIndex(), -1);
+
+        send (4);
+        expectEquals (presets.getCurrentPresetIndex(), -1, "not on the audio thread");
+        programs->update();
+        expectEquals (presets.getCurrentPresetIndex(), 4);
+        send (0);
+        send (7);
+        programs->update();
+        expectEquals (presets.getCurrentPresetIndex(), 7, "the last one counts");
+
+        // The same program again brings back the sound of the preset
+        write (p, read (p) > 0.5f ? 0.1f : 0.9f);
+        expect (presets.isModified());
+        send (7);
+        programs->update();
+        expect (! presets.isModified());
+
+        // The user's own list
+        for (const auto* name : { "10 Outro", "2 Verse", "1 Intro" })
+            expect (presets.saveCurrentAsPreset (name, "Programs"));
+        const auto expectProgram = [&] (int program, const juce::String& name)
+        {
+            send (program);
+            programs->update();
+            expectEquals (presets.getCurrentPresetName(), name);
+        };
+        expectProgram (0, "1 Intro");
+        expectProgram (2, "10 Outro");
+        expectProgram (1, "2 Verse");
+        expectProgram (3, "2 Verse");     // there is none
+        expectEquals (programs->getName (0), juce::String ("1 Intro"));
+        expectEquals (programs->getName (90), juce::String());
+
+        // VST3 hosts call this instead
+        p.setCurrentProgram (2);
+        programs->update();
+        expectEquals (presets.getCurrentPresetName(), juce::String ("10 Outro"));
+        expectEquals (p.getCurrentProgram(), 2);
+        expectEquals (programs->getNumPrograms (juce::AudioProcessor::wrapperType_VST3), 128);
+        expectEquals (programs->getNumPrograms (juce::AudioProcessor::wrapperType_AudioUnit), 1);
+
+        // The session keeps the switch
+        juce::MemoryBlock state;
+        p.getStateInformation (state);
+        const auto otherOwner = std::make_unique<Processor>();
+        otherOwner->setStateInformation (state.getData(), (int) state.getSize());
+        auto* others = presetsOf (*otherOwner).getProgramChange();
+        expect (others->isOn());
+        expectEquals (otherOwner->getCurrentProgram(), 2);
+        others->update();
+        expectEquals (presetsOf (*otherOwner).getCurrentPresetName(), juce::String ("10 Outro"));
     }
 
     void testDropOnEditor()
