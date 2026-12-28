@@ -12,7 +12,7 @@ namespace pfs
 namespace
 {
     const juce::Identifier kProgramChangeOn { "programChange" }, kCurrent { "program" };
-    constexpr int kActiveIntervalMs = 10, kIdleIntervalMs = 250;
+    constexpr int kActiveIntervalMs = 10, kIdleIntervalMs = 50;
 }
 
 ProgramChange::ProgramChange (PresetLibrary& l, juce::AudioProcessorValueTreeState& apvts, const juce::String& onParameter)
