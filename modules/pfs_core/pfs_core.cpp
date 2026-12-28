@@ -6,6 +6,7 @@
 #include "pfs_core.h"
 
 #include "ui/Fonts.cpp"
+#include "ui/ScaledEditor.cpp"
 #include "help/HelpOverlay.cpp"
 #include "presets/PresetLibrary.cpp"
 #include "presets/PresetActions.cpp"

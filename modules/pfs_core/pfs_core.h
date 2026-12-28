@@ -31,6 +31,7 @@
 #include "utils/TripleBuffer.h"
 #include "ui/ValueText.h"
 #include "ui/Fonts.h"
+#include "ui/ScaledEditor.h"
 #include "analyzer/SpectrumVisualiser.h"
 #include "help/HelpOverlay.h"
 #include "presets/PresetMetadata.h"

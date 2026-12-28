@@ -51,6 +51,13 @@ static pfs::test::ConformanceTests conformanceTests (makeConfig());
 `static pfs::test::TrackLinkTests<MyProcessor> trackLinkTests ("MyPlugin");`
 to check that other tracks see its output and that its name is saved.
 
+`Window.h` checks a window that derives from `pfs::ScaledEditor` (scales, sizes, small screens, what is remembered):
+
+```cpp
+#include <pfs_test/Window.h>
+static pfs::test::WindowTests<MyProcessor> windowTests ("MyPlugin");
+```
+
 `Presets.h` is separate too: a plugin whose PresetManager is a `pfs::PresetLibrary` adds
 `static pfs::test::PresetTests<MyProcessor> presetTests ("MyPlugin", "threshold");`
 with the ID of any parameter that presets set. It loads every factory preset, and tests

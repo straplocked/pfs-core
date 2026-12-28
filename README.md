@@ -9,6 +9,7 @@ One copy of the code every plugin used to duplicate.
 |---|---|
 | `modules/pfs_core/ui/Fonts` | Space Grotesk Medium/Bold, JetBrains Mono Medium, Audiowide; one type scale (`pfs::Fonts`) |
 | `modules/pfs_core/ui/ValueText.h` | Value formatting without "-0.0" (safe under `-ffast-math`) |
+| `modules/pfs_core/ui/ScaledEditor` | Plugin window with a menu for its size and for bigger text and controls (100 to 200 %, one setting for all plugins on a computer) |
 | `modules/pfs_core/utils/TripleBuffer.h` | Lock-free audio thread to UI thread transfer |
 | `modules/pfs_core/analyzer/SpectrumVisualiser.h` | Spectrum display: trails, peak hold, hold-to-capture labels |
 | `modules/pfs_core/help/HelpOverlay` | Hover help overlay; each plugin passes its help text lookup and colours |
