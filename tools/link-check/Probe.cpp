@@ -3,7 +3,7 @@
  * Copyright (C) 2024-2026 Advanced plugins contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-#include <pfs_core/pfs_core.h>
+#include "TestPlugin.h"
 
 #if JUCE_WINDOWS
  #define PROBE_API extern "C" __declspec (dllexport)
@@ -12,6 +12,7 @@
 #endif
 
 static std::unique_ptr<pfs::TrackLink> probe;
+static std::unique_ptr<TestPlugin> plugin;
 
 PROBE_API void probeStart (const char* name)
 {
@@ -29,3 +30,19 @@ PROBE_API void probePush (float* left, float* right, int numSamples)
 }
 
 PROBE_API void probeStop() { probe.reset(); }
+
+// A whole plugin with settings
+PROBE_API uint64_t pluginStart (const char* track)
+{
+    juce::MessageManager::getInstance();
+    plugin = std::make_unique<TestPlugin> (track);
+    return plugin->link.getId();
+}
+PROBE_API void pluginUpdate()                { plugin->publisher->update(); }
+PROBE_API float pluginGet (const char* id)   { return plugin->get (id); }
+PROBE_API void pluginStop()
+{
+    plugin.reset();
+    juce::DeletedAtShutdown::deleteAll();
+    juce::MessageManager::deleteInstance();
+}

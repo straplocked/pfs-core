@@ -18,3 +18,6 @@
 #include "link/ClashDetector.cpp"
 #include "link/ClashMonitor.cpp"
 #include "link/ClashView.cpp"
+#include "link/HostTrack.cpp"
+#include "link/SettingsLink.cpp"
+#include "link/AllPluginsPanel.cpp"

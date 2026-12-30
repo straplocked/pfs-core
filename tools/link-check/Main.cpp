@@ -3,7 +3,7 @@
  * Copyright (C) 2024-2026 Advanced plugins contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-#include <pfs_core/pfs_core.h>
+#include "TestPlugin.h"
 #include <iostream>
 #include <thread>
 
@@ -488,12 +488,338 @@ struct LinkTests : juce::UnitTest
     }
 };
 
+//==============================================================================
+struct SettingsTests : juce::UnitTest
+{
+    SettingsTests() : juce::UnitTest ("Settings of other plugins", "link") {}
+
+    static juce::MouseEvent mouse (juce::Component& c, juce::Point<float> at, juce::Point<float> down, int mods = 0, int clicks = 1, bool dragged = false)
+    {
+        return { juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | mods),
+                 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, juce::Time::getCurrentTime(), down, juce::Time::getCurrentTime(), clicks, dragged };
+    }
+    static void drag (juce::Component& c, juce::Point<float> from, juce::Point<float> by, int mods = 0)
+    {
+        c.mouseDown (mouse (c, from, from, mods));
+        for (int i = 1; i <= 5; ++i)
+            c.mouseDrag (mouse (c, from + by * ((float) i / 5.0f), from, mods, 1, true));
+        c.mouseUp (mouse (c, from + by, from, mods, 1, true));
+    }
+
+    static float valueOf (const SettingsSession& session, uint64_t id, const juce::String& parameter)
+    {
+        const auto table = session.getValues (id);
+        for (uint32_t i = 0; i < table.count; ++i)
+            if (table.parameters[i] == hashOf (parameter))
+                return table.values[i];
+        return -1000.0f;
+    }
+
+    void runTest() override
+    {
+        beginTest ("A plugin in another binary is read and changed");
+        {
+            juce::DynamicLibrary library;
+            expect (library.open (LINK_PROBE_PATH), "probe not found");
+            auto* start = (uint64_t (*) (const char*)) library.getFunction ("pluginStart");
+            auto* update = (void (*)()) library.getFunction ("pluginUpdate");
+            auto* get = (float (*) (const char*)) library.getFunction ("pluginGet");
+            auto* stop = (void (*)()) library.getFunction ("pluginStop");
+            expect (start != nullptr && update != nullptr && get != nullptr && stop != nullptr);
+
+            const auto id = start ("Drums");
+            SettingsSession session;
+            const auto pump = [&] { session.update(); update(); session.update(); };
+            pump();
+            const auto* seen = session.find (id);
+            expect (seen != nullptr);
+            if (seen != nullptr)
+            {
+                expectEquals ((int) seen->state.numControls, 4);
+                expectEquals (fromChars (seen->state.controls[0].name), juce::String ("Thresh"));
+                expectEquals (fromChars (seen->state.controls[0].text), juce::String ("-20.0 dB"));
+                expectEquals ((int) seen->state.controls[2].kind, (int) ControlState::choice);
+                expectEquals ((int) seen->state.controls[2].steps, 3);
+                expectEquals ((int) seen->state.controls[3].kind, (int) ControlState::toggle);
+                expect (seen->state.hasCurve == 1 && seen->state.numHandles == 1);
+            }
+            expectEquals (valueOf (session, id, "threshold"), -20.0f);
+            expectEquals (valueOf (session, id, "hidden"), 5.0f);
+
+            expect (session.setValue (id, hashOf ("threshold"), -31.0f));
+            expect (session.setValue (id, hashOf ("hidden"), 7.0f));
+            expect (session.endGesture (id));
+            pump();
+            expectWithinAbsoluteError (get ("threshold"), -31.0f, 0.06f);
+            expectWithinAbsoluteError (get ("hidden"), 7.0f, 0.06f);
+            expectWithinAbsoluteError (valueOf (session, id, "threshold"), -31.0f, 0.06f);
+
+            session.send (id, { SettingsCommand::undo, 0, 0.0f, 0.0f });
+            pump();
+            expectWithinAbsoluteError (get ("threshold"), -20.0f, 0.06f);
+            expectWithinAbsoluteError (get ("hidden"), 5.0f, 0.06f);
+            session.send (id, { SettingsCommand::redo, 0, 0.0f, 0.0f });
+            pump();
+            expectWithinAbsoluteError (get ("threshold"), -31.0f, 0.06f);
+
+            // Nonsense from outside does nothing
+            session.setValue (id, hashOf ("threshold"), std::numeric_limits<float>::quiet_NaN());
+            session.setValue (id, 12345u, 3.0f);
+            session.setValue (id, hashOf ("threshold"), 1.0e9f);
+            session.send (id, { 999u, 0, 0.0f, 0.0f });
+            pump();
+            expectWithinAbsoluteError (get ("threshold"), 0.0f, 0.06f);
+
+            const auto presets = session.getPresets (id);
+            expectEquals ((int) presets.size(), 2);
+            session.send (id, { SettingsCommand::loadPreset, hashOf ("Loud"), 1.0f, 0.0f });
+            pump();
+            expectWithinAbsoluteError (get ("threshold"), -40.0f, 0.06f);
+            expectEquals (fromChars (session.find (id)->state.presetName), juce::String ("Loud"));
+            session.send (id, { SettingsCommand::resetSettings, 0, 0.0f, 0.0f });
+            pump();
+            expectWithinAbsoluteError (get ("threshold"), -20.0f, 0.06f);
+
+            // A full queue refuses instead of losing something
+            int sent = 0;
+            while (sent < 1000 && session.setValue (id, hashOf ("threshold"), -1.0f - (float) (sent % 50)))
+                ++sent;
+            expectEquals (sent, (int) SettingsSlot::kQueueSize);
+            pump();
+            expect (session.endGesture (id));
+            pump();
+
+            stop();
+            session.update();
+            expect (session.find (id) == nullptr, "a removed plugin is still listed");
+            expect (! session.setValue (id, hashOf ("threshold"), 0.0f));
+        }
+
+        beginTest ("Nobody publishes while no window is open");
+        {
+            TestPlugin a ("Bass");
+            SettingsSession session;
+            session.update();
+            a.publisher->update();
+            session.update();
+            juce::Thread::sleep (1100);
+            a.set ("threshold", -33.0f);
+            a.publisher->update();
+            expectEquals (valueOf (session, a.link.getId(), "threshold"), -20.0f);
+            session.update();
+            a.publisher->update();
+            expectWithinAbsoluteError (valueOf (session, a.link.getId(), "threshold"), -33.0f, 0.06f);
+        }
+
+        beginTest ("The window lists tracks in the order of the session");
+        {
+            Rig rig;
+            rig.plugins[0]->link.setHostIndex (7);
+            rig.plugins[1]->link.setHostIndex (2);
+            rig.plugins[2]->link.setHostIndex (2);
+            rig.run (40);
+            const auto cards = rig.panel.getCards();
+            expectEquals ((int) cards.size(), 3);
+            if (cards.size() == 3)
+            {
+                expectEquals (cards[0].track, juce::String ("Guitar"));
+                expectEquals (cards[1].track, juce::String ("Guitar"));
+                expectEquals (cards[2].track, juce::String ("Drums"));
+                // Audio passes through [2] first
+                expect (cards[0].id == rig.id (2) && cards[1].id == rig.id (1), "not in the order of the chain");
+            }
+            rig.panel.setFilter ("dru");
+            expectEquals ((int) rig.panel.getCards().size(), 1);
+            rig.panel.setFilter ("");
+            rig.panel.setKind ((int) PluginKind::eq);
+            expectEquals ((int) rig.panel.getCards().size(), 0);
+            rig.panel.setKind (0);
+            expectEquals ((int) rig.panel.getCards().size(), 3);
+        }
+
+        beginTest ("Dragging a control moves it on every selected plugin");
+        {
+            Rig rig;
+            rig.run (5);
+            rig.plugins[1]->set ("threshold", -30.0f);
+            rig.run (2);
+            auto* first = rig.card (0);
+            const auto at = rig.panel.getControlBounds (rig.id (0), 0).getCentre();
+            drag (*first, at, { 36.0f, 0.0f });     // a fifth of the range: 12 dB
+            rig.run (2);
+            expectWithinAbsoluteError (rig.plugins[0]->get ("threshold"), -8.0f, 0.1f);
+            expectWithinAbsoluteError (rig.plugins[1]->get ("threshold"), -30.0f, 0.1f);
+
+            const juce::Point<float> titleBar (30.0f, 10.0f);
+            for (int i : { 0, 1 })
+            {
+                auto* c = rig.card (i);
+                c->mouseDown (mouse (*c, titleBar, titleBar, juce::ModifierKeys::shiftModifier));
+                c->mouseUp (mouse (*c, titleBar, titleBar, juce::ModifierKeys::shiftModifier));
+            }
+            juce::Thread::sleep (160);
+            rig.run (2);
+            drag (*rig.card (0), at, { -36.0f, 0.0f });
+            rig.run (2);
+            expectWithinAbsoluteError (rig.plugins[0]->get ("threshold"), -20.0f, 0.1f);
+            expectWithinAbsoluteError (rig.plugins[1]->get ("threshold"), -42.0f, 0.1f);
+            expectWithinAbsoluteError (rig.plugins[2]->get ("threshold"), -20.0f, 0.1f);
+
+            // One undo step each
+            juce::Thread::sleep (160);
+            rig.plugins[1]->undo.undo();
+            expectWithinAbsoluteError (rig.plugins[1]->get ("threshold"), -30.0f, 0.1f);
+
+            // Double-click: back to the default
+            auto* c = rig.card (1);
+            c->mouseDoubleClick (mouse (*c, at, at, 0, 2));
+            rig.run (2);
+            expectWithinAbsoluteError (rig.plugins[1]->get ("threshold"), -20.0f, 0.1f);
+
+            // A click on a list goes on, a click on a switch switches
+            const auto mode = rig.panel.getControlBounds (rig.id (2), 2).getCentre();
+            c = rig.card (2);
+            c->mouseDown (mouse (*c, mode, mode));
+            c->mouseUp (mouse (*c, mode, mode));
+            rig.run (2);
+            expectEquals (rig.plugins[2]->get ("mode"), 1.0f);
+
+            const juce::Point<float> bypass ((float) c->getWidth() - 15.0f, 10.0f);
+            c->mouseDown (mouse (*c, bypass, bypass));
+            c->mouseUp (mouse (*c, bypass, bypass));
+            rig.run (2);
+            expectEquals (rig.plugins[2]->get ("bypass"), 1.0f);
+        }
+
+        beginTest ("Dots on the curve move, reset and are added");
+        {
+            Rig rig;
+            rig.run (5);
+            auto* c = rig.card (0);
+            const auto dot = rig.panel.getHandlePosition (rig.id (0), 0);
+            drag (*c, dot, { 30.0f, -10.0f });
+            rig.run (2);
+            expectGreaterThan (rig.plugins[0]->get ("freq"), 1500.0f);
+            expectGreaterThan (rig.plugins[0]->get ("gain"), 1.0f);
+            juce::Thread::sleep (160);
+            rig.run (2);
+            const auto moved = rig.panel.getHandlePosition (rig.id (0), 0);
+            expectWithinAbsoluteError (moved.x, dot.x + 30.0f, 1.0f);
+            expectWithinAbsoluteError (moved.y, dot.y - 10.0f, 1.0f);
+            c->mouseDoubleClick (mouse (*c, moved, moved, 0, 2));
+            rig.run (2);
+            expectWithinAbsoluteError (rig.plugins[0]->get ("gain"), 0.0f, 0.01f);
+            const juce::Point<float> empty (20.0f, 40.0f);
+            c->mouseDoubleClick (mouse (*c, empty, empty, 0, 2));
+            rig.run (2);
+            expectEquals (rig.plugins[0]->added, 1);
+        }
+
+        beginTest ("Every size draws, and a removed plugin leaves the list");
+        {
+            Rig rig;
+            rig.run (20);
+            for (int size = 0; size < AllPluginsPanel::kNumSizes; ++size)
+            {
+                rig.panel.setSize (size);
+                rig.run (1);
+                const auto image = rig.panel.createComponentSnapshot (rig.panel.getLocalBounds());
+                expect (image.isValid());
+                if (const auto folder = juce::SystemStats::getEnvironmentVariable ("PFS_SHOTS", {}); folder.isNotEmpty())
+                {
+                    juce::FileOutputStream out (juce::File (folder).getChildFile ("panel-" + juce::String (size) + ".png"));
+                    juce::PNGImageFormat().writeImageToStream (image, out);
+                }
+            }
+            auto* c = rig.card (0);
+            const juce::Point<float> titleBar (30.0f, 10.0f);
+            c->mouseDoubleClick (mouse (*c, titleBar, titleBar, 0, 2));
+            expectEquals ((int) rig.panel.getCards().size(), 1);
+            rig.plugins.erase (rig.plugins.begin());        // while it is shown large
+            rig.run (3);
+            expectEquals ((int) rig.panel.getCards().size(), 2);
+        }
+
+        beginTest ("Cost of the window with 60 plugins");
+        {
+            std::vector<std::unique_ptr<TestPlugin>> many;
+            for (int i = 0; i < 60; ++i)
+                many.push_back (std::make_unique<TestPlugin> ("Track " + juce::String (i / 3)));
+            AllPluginsPanel panel (many[0]->link, {});
+            panel.juce::Component::setSize (1200, 800);
+            panel.setVisible (false);
+            panel.setVisible (true);
+            double publishUs = 0.0, refreshUs = 0.0;
+            for (int i = 0; i < 40; ++i)
+            {
+                auto t = nowUs();
+                for (auto& p : many)
+                    p->publisher->update();
+                publishUs += (double) (nowUs() - t);
+                t = nowUs();
+                panel.refresh();
+                refreshUs += (double) (nowUs() - t);
+                juce::Thread::sleep (5);
+            }
+            logMessage ("  publishing " + juce::String (publishUs / 40.0 / 60.0, 1) + " us per plugin, window refresh "
+                        + juce::String (refreshUs / 40000.0, 2) + " ms");
+            expectEquals ((int) panel.getCards().size(), 60);
+        }
+    }
+
+    /** Three plugins on two tracks, and a window. */
+    struct Rig
+    {
+        Rig() : panel (watcher, {})
+        {
+            for (auto* track : { "Drums", "Guitar", "Guitar" })
+                plugins.push_back (std::make_unique<TestPlugin> (track));
+            panel.juce::Component::setSize (900, 600);
+            panel.setVisible (false);
+            panel.setVisible (true);
+            // The link's own thread announces them, 20 times a second
+            for (int i = 0; i < 100 && panel.getCards().size() < plugins.size(); ++i)
+                run (1);
+        }
+        uint64_t id (int i) const { return plugins[(size_t) i]->link.getId(); }
+        juce::Component* card (int i) const
+        {
+            for (const auto& c : panel.getCards())
+                if (c.id == id (i))
+                    return c.component;
+            return nullptr;
+        }
+        void run (int times)
+        {
+            juce::AudioBuffer<float> b (2, 480);
+            for (int t = 0; t < times; ++t)
+            {
+                for (size_t i = plugins.size(); i-- > 0;)
+                {
+                    source.render (b);
+                    plugins[i]->link.pushOutput (b);
+                    juce::Thread::sleep (1);
+                    plugins[i]->publisher->update();
+                }
+                panel.refresh();
+                juce::Thread::sleep (times > 10 ? 30 : 5);
+            }
+        }
+        TrackLink watcher { PluginKind::eq };
+        Source source { 400.0f, 0.7f, 0.5f, 3 };
+        std::vector<std::unique_ptr<TestPlugin>> plugins;
+        AllPluginsPanel panel;
+    };
+};
+
 static DetectorTests detectorTests;
 static LinkTests linkTests;
+static SettingsTests settingsTests;
 
 int main()
 {
     juce::ScopedJuceInitialiser_GUI init;
+    PresetLibrary::setFolderForTests (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("link-check-presets"));
     struct Runner : juce::UnitTestRunner
     {
         void logMessage (const juce::String& m) override { std::cout << m << std::endl; }

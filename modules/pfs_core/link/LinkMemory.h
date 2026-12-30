@@ -72,6 +72,7 @@ struct SlotInfo
     uint32_t role = 0;
     uint32_t colourARGB = 0;       // 0 = unknown
     uint32_t acceptsCuts = 0;
+    int32_t hostIndex = -1;        // the track's place in the session, -1 = unknown
     // UTF-8, always terminated; empty = unknown
     std::array<char, 64> hostName {};
     std::array<char, 64> customName {};   // typed by the user
@@ -165,7 +166,7 @@ struct Slot
 /** All-zero bytes are a valid empty block, which is how the OS hands it over. */
 struct Block
 {
-    static constexpr const char* name = "pfs-link-1";
+    static constexpr const char* name = "pfs-link-2";
     std::atomic<int64_t> lastWatchedMs; // analysis only runs while somebody looks
     std::array<Slot, kMaxSlots> slots;
 };

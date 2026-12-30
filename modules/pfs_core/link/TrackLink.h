@@ -48,6 +48,9 @@ public:
     void setCustomName (const juce::String& name);
     juce::String getCustomName() const;
 
+    /** The track's place in the session (HostTrack::getIndex()), -1 if unknown. */
+    void setHostIndex (int index);
+
     /** The name others see; empty if neither the host nor the user gave one. */
     juce::String getTrackName() const;
 
@@ -66,6 +69,15 @@ public:
      *  here because it is saved along with the rest. */
     void setShownOnGraph (bool shown) { shownOnGraph.store (shown); }
     bool isShownOnGraph() const { return shownOnGraph.load(); }
+
+    /** How this plugin's window shows all plugins of the session. */
+    struct Overview
+    {
+        bool open = false;
+        int size = 1;                   // of the cards
+        juce::StringArray pinned;       // track names
+    };
+    Overview overview;                  // message thread
 
     /** The role and the typed name, to store with the session (not in presets:
      *  they belong to the track, not to the sound). */
@@ -93,6 +105,7 @@ private:
     mutable std::mutex infoLock;
     juce::String hostName, customName;
     uint32_t colourARGB = 0;
+    int hostIndex = -1;
     link::Role role = link::Role::automatic;
     bool acceptsCuts = false;
     bool infoChanged = true;
