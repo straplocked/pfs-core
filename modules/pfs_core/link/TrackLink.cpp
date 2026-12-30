@@ -171,6 +171,13 @@ void TrackLink::setCutHandler (std::function<void (const CutRequest&)> handler)
 
 void TrackLink::setChangeHandler (std::function<void()> handler) { inbox->changed = std::move (handler); }
 
+void TrackLink::setHostIndex (int index)
+{
+    const std::lock_guard lock (infoLock);
+    if (std::exchange (hostIndex, index) != index)
+        infoChanged = true;
+}
+
 juce::ValueTree TrackLink::toValueTree() const
 {
     const std::lock_guard lock (infoLock);
@@ -178,6 +185,12 @@ juce::ValueTree TrackLink::toValueTree() const
     tree.setProperty ("role", (int) role, nullptr);
     tree.setProperty ("name", customName, nullptr);
     tree.setProperty ("onGraph", shownOnGraph.load(), nullptr);
+    if (overview.open)
+        tree.setProperty ("allOpen", true, nullptr);
+    if (overview.size != Overview().size)
+        tree.setProperty ("allSize", overview.size, nullptr);
+    if (! overview.pinned.isEmpty())
+        tree.setProperty ("allPinned", overview.pinned.joinIntoString ("\n"), nullptr);
     return tree;
 }
 
@@ -187,6 +200,10 @@ void TrackLink::fromValueTree (const juce::ValueTree& tree)
     role = (Role) juce::jlimit (0, (int) Role::ignore, (int) tree.getProperty ("role", 0));
     customName = tree.getProperty ("name", juce::String()).toString();
     shownOnGraph.store ((bool) tree.getProperty ("onGraph", false));
+    overview.open = tree.getProperty ("allOpen", false);
+    overview.size = tree.getProperty ("allSize", Overview().size);
+    overview.pinned = juce::StringArray::fromLines (tree.getProperty ("allPinned", juce::String()).toString());
+    overview.pinned.removeEmptyStrings();
     infoChanged = true;
 }
 
@@ -233,6 +250,7 @@ void TrackLink::publishInfo (Slot& slot)
     info.role = (uint32_t) role;
     info.colourARGB = colourARGB;
     info.acceptsCuts = acceptsCuts ? 1u : 0u;
+    info.hostIndex = hostIndex;
     // copyToUTF8 cuts at a character boundary and always terminates
     hostName.copyToUTF8 (info.hostName.data(), info.hostName.size());
     customName.copyToUTF8 (info.customName.data(), info.customName.size());

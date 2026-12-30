@@ -36,6 +36,7 @@ public:
         bool isSelf = false;            // the track this window's plugin is on
         bool ignored = false;           // left out of clashes: set by hand, or a bus by its name
         bool acceptsCuts = false;
+        int hostIndex = -1;             // its place in the session, -1 if the host doesn't say
         int numInstances = 0;
         Bands levelsDb {};              // energy per band, smoothed
         Bands displayDb {};             // the same track as an analyser draws it
@@ -64,6 +65,12 @@ public:
     const Track* getTrackOf (uint64_t instance) const;
     /** Whether that instance is the last one in its track's chain. */
     bool isLastInChain (uint64_t instance) const;
+    /** The instances on a track, in the order the sound passes through them.
+        It takes a second or two of playback to be sure. */
+    std::vector<uint64_t> getChain (TrackId track) const;
+    link::PluginKind getKindOf (uint64_t instance) const;
+    /** What that instance sends out, unsmoothed. Nullptr if it is gone. */
+    const Bands* getLevelsOf (uint64_t instance) const;
 
     /** Limits the display to one other track. 0 = all of them. */
     void setReference (TrackId id) { reference = id; }
@@ -99,7 +106,8 @@ private:
         link::SlotInfo info;
         link::SlotSpectrum spectrum;
         int64_t processedUs = 0;
-        float laterThanPeers = 0.0f;    // running vote on its place in the chain
+        float laterThanPeers = 0.0f;    // running vote on whether it is the last in the chain
+        float chainPosition = -1.0f;    // running average of its place, -1 = new
         TrackId track = 0;
         int slot = -1;
         bool seen = false;

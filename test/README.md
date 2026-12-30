@@ -58,6 +58,9 @@ to check that other tracks see its output and that its name is saved.
 static pfs::test::WindowTests<MyProcessor> windowTests ("MyPlugin");
 ```
 
+`AllPlugins.h` checks that other windows can read and change every setting, and that the plugin's own window shows the others:
+`static pfs::test::AllPluginsTests<MyProcessor> allPluginsTests ("MyPlugin");`
+
 `Presets.h` is separate too: a plugin whose PresetManager is a `pfs::PresetLibrary` adds
 `static pfs::test::PresetTests<MyProcessor> presetTests ("MyPlugin", "threshold");`
 with the ID of any parameter that presets set. It loads every factory preset, and tests

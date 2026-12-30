@@ -49,6 +49,14 @@ public:
     /** Adds the window sizes and the scales to a menu. */
     void addViewItems (juce::PopupMenu&, std::initializer_list<NamedSize> sizes);
 
+    //==========================================================================
+    /** Lets this window show the plugins of all tracks in place of its own
+        controls, below the header. `button` opens and closes it. Call at the end
+        of the constructor, after the help overlay was added. */
+    void addAllPlugins (TrackLink&, ClashColours, juce::TextButton& button, juce::Component& header, juce::Component& helpOverlay);
+    void showAllPlugins (bool show);
+    AllPluginsPanel* getAllPlugins() const { return allPlugins.get(); }
+
     void resized() final;
 
     /** Tests keep the setting in a file of their own, on a screen of a known size. */
@@ -66,7 +74,7 @@ private:
     {
         explicit Content (ScaledEditor& e) : owner (e) {}
         void paint (juce::Graphics& g) override { owner.paintContent (g); }
-        void resized() override                 { owner.layoutContent(); }
+        void resized() override                 { owner.layoutContent(); owner.layoutAllPlugins(); }
         ScaledEditor& owner;
     };
 
@@ -84,6 +92,13 @@ private:
     int toWindow (int contentUnits) const;
     void applyScale();
     void applySize();
+    void layoutAllPlugins();
+
+    static constexpr int kSmallestForAllPlugins = 420;      // height
+    std::unique_ptr<AllPluginsPanel> allPlugins;
+    juce::Component::SafePointer<juce::TextButton> allPluginsButton;
+    juce::Component::SafePointer<juce::Component> allPluginsHeader;
+    TrackLink* allPluginsLink = nullptr;
 
     int wantedScale = 100, currentScale = 100;
     juce::Point<int> chosen;

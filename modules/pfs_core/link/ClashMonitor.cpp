@@ -91,6 +91,36 @@ bool ClashMonitor::isLastInChain (uint64_t instance) const
                                            { return i.track == own->track && i.laterThanPeers > own->laterThanPeers; });
 }
 
+std::vector<uint64_t> ClashMonitor::getChain (TrackId track) const
+{
+    std::vector<const Instance*> chain;
+    for (auto& i : instances)
+        if (i.track == track)
+            chain.push_back (&i);
+    std::sort (chain.begin(), chain.end(), [] (auto* a, auto* b)
+               { return std::tie (a->chainPosition, a->owner) < std::tie (b->chainPosition, b->owner); });
+    std::vector<uint64_t> ids;
+    for (auto* i : chain)
+        ids.push_back (i->owner);
+    return ids;
+}
+
+PluginKind ClashMonitor::getKindOf (uint64_t instance) const
+{
+    for (auto& i : instances)
+        if (i.owner == instance)
+            return (PluginKind) i.info.kind;
+    return {};
+}
+
+const ClashMonitor::Bands* ClashMonitor::getLevelsOf (uint64_t instance) const
+{
+    for (auto& i : instances)
+        if (i.owner == instance)
+            return &i.spectrum.peakDb;
+    return nullptr;
+}
+
 void ClashMonitor::update()
 {
     const auto now = nowMs();
@@ -209,6 +239,16 @@ void ClashMonitor::groupTracks (float dt)
                 i->laterThanPeers += 0.05f * ((i == latest ? 1.0f : 0.0f) - i->laterThanPeers);
             speaker = *std::max_element (group.begin(), group.end(), [] (auto* a, auto* b)
                                          { return a->laterThanPeers < b->laterThanPeers; });
+
+            // The same vote for every place. Without playback nothing is learnt.
+            auto order = group;
+            std::stable_sort (order.begin(), order.end(), [] (auto* a, auto* b) { return a->processedUs < b->processedUs; });
+            if (order.front()->processedUs != order.back()->processedUs)
+                for (size_t place = 0; place < order.size(); ++place)
+                {
+                    auto& position = order[place]->chainPosition;
+                    position = position < 0.0f ? (float) place : position + 0.05f * ((float) place - position);
+                }
         }
 
         Track t;
@@ -233,6 +273,7 @@ void ClashMonitor::groupTracks (float dt)
                 t.name = text (i->info.customName);
             if (t.role == Role::automatic)
                 t.role = (Role) juce::jmin (i->info.role, (uint32_t) Role::ignore);
+            t.hostIndex = juce::jmax (t.hostIndex, (int) i->info.hostIndex);
             if (t.colour.isTransparent() && i->info.colourARGB != 0)
                 t.colour = juce::Colour (i->info.colourARGB);
         }

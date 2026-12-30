@@ -131,6 +131,45 @@ void ScaledEditor::setContentSize (int width, int height)
     applySize();
 }
 
+void ScaledEditor::addAllPlugins (TrackLink& link, ClashColours colours, juce::TextButton& button, juce::Component& header, juce::Component& helpOverlay)
+{
+    allPluginsLink = &link;
+    allPluginsButton = &button;
+    allPluginsHeader = &header;
+    allPlugins = std::make_unique<AllPluginsPanel> (link, colours);
+    allPlugins->onClose = [this] { showAllPlugins (false); };
+    content.addChildComponent (*allPlugins);
+    allPlugins->toBehind (&helpOverlay);
+    button.setComponentID ("header.all");
+    button.setColour (juce::TextButton::buttonOnColourId, colours.accent.withAlpha (0.3f));
+    button.setColour (juce::TextButton::textColourOnId, colours.text);
+    button.onClick = [this] { showAllPlugins (! allPlugins->isVisible()); };
+    layoutAllPlugins();
+    if (link.overview.open)
+        showAllPlugins (true);
+}
+
+void ScaledEditor::showAllPlugins (bool show)
+{
+    if (show && content.getHeight() < kSmallestForAllPlugins)
+        sizePicked (chosen.x, juce::jmax (kSmallestForAllPlugins + 120, smallest.y));     // leaves the mini view
+    allPluginsLink->overview.open = show;
+    layoutAllPlugins();
+    allPlugins->setVisible (show);
+    if (allPluginsButton != nullptr)
+        allPluginsButton->setToggleState (show, juce::dontSendNotification);
+}
+
+void ScaledEditor::layoutAllPlugins()
+{
+    if (allPlugins == nullptr || allPluginsHeader == nullptr)
+        return;
+    if (allPlugins->isVisible() && content.getHeight() < kSmallestForAllPlugins)
+        showAllPlugins (false);         // the mini view was chosen
+    else
+        allPlugins->setBounds (content.getLocalBounds().withTop (allPluginsHeader->getBottom()));
+}
+
 void ScaledEditor::fillScreen()
 {
     if (getScreen().isEmpty())
